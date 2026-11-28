@@ -1,116 +1,75 @@
-# FocusRevenue — Bloqueador de Distracciones por Meta Diaria de Facturación
+# FocusRevenue
 
-[![Version](https://img.shields.io/badge/version-0.1.0--mvp-00e5ff.svg)](https://github.com/moradotheone/focus-revenue-blocker)
-[![Manifest](https://img.shields.io/badge/manifest-v3-00f59b.svg)](https://developer.chrome.com/docs/extensions/mv3/)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Design](https://img.shields.io/badge/design-SpaceX%20%2F%20Starlink%20HUD-ffaa00.svg)](https://github.com/moradotheone/focus-revenue-blocker)
-[![Docs](https://img.shields.io/badge/docs-PRD%20%26%20Handover-purple.svg)](docs/PRD_AND_HANDOVER.md)
+Extensión de Chrome (Manifest V3) que bloquea las webs que eliges hasta que el dinero de hoy llega a una meta. Lee cobros de Stripe y PayPal en solo lectura, o deja anotar una transferencia a mano. Cuando llegas, las webs se abren solas. Si hay una urgencia, hay una pausa de 5, 10 o 20 minutos.
 
-> **"El cortafuegos que bloquea tus distracciones hasta que entre dinero en tu cuenta."**  
-> FocusRevenue es una extensión de Google Chrome (Manifest V3) inspirada en la telemetría y diseño de **SpaceX / Starlink** que vincula el desbloqueo de redes sociales y entretenimiento a tu **meta económica diaria de facturación**.
+Versión de este piloto: **0.2.0**. No está publicada en la Chrome Web Store.
 
----
+## Instalar para el piloto
 
-## 📌 Documentación de Producto y Handover
+Hace falta Chrome, Brave o Edge. Node 18+ solo si vas a ejecutar los tests o generar el zip.
 
-Para especificaciones detalladas, arquitectura, copys de landing y guía técnica completa:
-* 📄 **[PRD & Handover Técnico Completo](docs/PRD_AND_HANDOVER.md)**: Requerimientos funcionales, arquitectura MV3, esquema de datos, seguridad zero-PII y roadmap de sprints.
-* 🚀 **[Landing Page Copy & Product Pitch](docs/LANDING_COPY.md)**: Textos de alta conversión listos para landing page, tienda web, anuncios y lanzamientos en español e inglés.
+### Opción A — carpeta descomprimida
 
----
+1. Clona o descarga este repositorio y quédate en la rama del piloto.
+2. Abre `chrome://extensions` (en Brave, `brave://extensions`; en Edge, `edge://extensions`).
+3. Activa **Modo de desarrollador**.
+4. Pulsa **Cargar descomprimida** y elige la carpeta del repositorio (la que contiene `manifest.json`).
+5. Al instalarse se abre la configuración. Son cuatro pasos: qué hace, meta del día, cuentas (puedes saltarlas) y sitios.
 
-## 🎯 ¿Por Qué FocusRevenue?
-
-Los bloqueadores de pantalla tradicionales (Pomodoro, Freedom, StayFocusd) fallan porque la fuerza de voluntad se agota a las 11:00 AM y el cerebro sabe que puede apagarlos sin consecuencias. 
-
-FocusRevenue cambia las reglas:
-1. **Bloqueo a nivel de red (`declarativeNetRequest`):** A las 08:00 AM, tus redes y webs de ocio quedan selladas a nivel de conexión.
-2. **Auditoría automática de ingresos:** Conexión nativa de solo lectura con **Stripe** y **PayPal**.
-3. **Desbloqueo reactivo inmediato:** En cuanto un cliente te paga o facturas tu objetivo diario (ej. 200 €), el escudo se baja solo. Tu dopamina queda alineada con la supervivencia y crecimiento de tu negocio.
-4. **Salida ética de emergencia:** Si necesitas consultar un vídeo de soporte o resolver una urgencia, dispones de un bypass temporal con registro de motivo sin coerción.
-
----
-
-## ⚡ GUÍA DE AUTOINSTALACIÓN RÁPIDA (Chrome, Brave, Edge)
-> *Mientras se completa la publicación oficial en el Chrome Web Store, puedes instalar y ejecutar FocusRevenue en menos de 1 minuto:*
-
-### Paso 1: Obtener el Código
-- **Opción A (Recomendada - ZIP):**  
-  Descarga el archivo ZIP oficial: **[Descargar focus-revenue-mvp-v0.zip](https://github.com/moradotheone/focus-revenue-blocker/archive/refs/heads/main.zip)** y descomprímelo.
-- **Opción B (Git):**  
-  ```bash
-  git clone https://github.com/moradotheone/focus-revenue-blocker.git
-  ```
-
-### Paso 2: Cargar la Extensión en el Navegador
-1. Abre tu navegador y accede a:
-   - **Google Chrome:** `chrome://extensions`
-   - **Brave Browser:** `brave://extensions`
-   - **Microsoft Edge:** `edge://extensions`
-2. Activa la casilla **«Modo de desarrollador»** (esquina superior derecha).
-3. Haz clic en **«Cargar descomprimida»** (*Load unpacked*).
-4. Selecciona la carpeta del proyecto (`focus-revenue-blocker`).
-5. **¡Listo!** Te recomendamos anclar el icono en la barra superior para ver el HUD en todo momento.
-
----
-
-## 💳 Conexión Oficial con Pasarelas (Stripe & PayPal)
-
-```mermaid
-flowchart LR
-    A["Stripe API\n(Restricted Key)"] -->|Polling seguro 15 min| C["FocusRevenue\n(Local MV3 Extension)"]
-    B["PayPal REST API\n(OAuth2 Client Credentials)"] -->|Polling seguro 15 min| C
-    D["Facturas & Bizum\n(Registro Manual)"] --> C
-    C -->|Meta Diaria Alcanzada| E["🔓 Desbloqueo Automático\nde Redes Sociales"]
-    C -->|Meta Pendiente| F["🛑 Escudo HUD Activo\n(Pantalla Táctica Intersticial)"]
-```
-
-* **Stripe:** Introduce tu *Restricted Key* de solo lectura (`rk_live_...` con permisos `charges:read` e `invoices:read`).
-* **PayPal:** Introduce tus credenciales OAuth2 (*Client ID* y *Secret*) en modo Live o Sandbox.
-* **Sincronización Periódica:** Cada 15 minutos, el service worker recalcula tus ingresos y desactiva el escudo automáticamente al alcanzar la meta.
-
----
-
-## 🔒 Privacidad y Seguridad (Zero-PII)
-
-* **Cero intermediarios:** Todas las peticiones van directamente desde tu navegador a `api.stripe.com` o `api.paypal.com`.
-* **Cero recolección de PII:** Jamás se almacenan ni transmiten nombres de compradores, números de tarjeta o datos personales.
-* **Claves locales:** Tus API keys residen cifradas en `chrome.storage.local`.
-* **Marco ético:** No es una herramienta clínica ni realiza afirmaciones médicas sobre TDAH. Es un framework de autodisciplina operativa.
-
----
-
-## 🖥️ Módulos de la Interfaz (SpaceX / Starlink HUD)
-
-1. **HUD Popup (`src/popup/`):** Medidor láser en tiempo real, inyector de ventas manuales y acceso a anulación de emergencia.
-2. **Escudo Intersticial (`src/blocked/`):** Pantalla táctica con citas motivacionales, delta económico restante y desbloqueo inmediato.
-3. **Mission Control (`src/dashboard/`):**
-   * **01 Telemetría:** Indicadores de facturación diaria, progreso de meta y gráficos de rendimiento.
-   * **02 Pasarelas & Facturas:** Configuración de Stripe y PayPal, auditoría anti-duplicados e inyector de pruebas.
-   * **03 Escudo de Foco:** Gestión de lista negra de dominios bloqueados.
-   * **04 Anulación de Emergencia:** Historial de desvíos temporales y justificaciones.
-   * **05 Modelo Comercial:** Simulación de cobro del 3% por éxito y configuración de compromiso/penalización voluntaria.
-
----
-
-## 🧪 Pruebas Automatizadas
+### Opción B — zip
 
 ```bash
-# Tests unitarios del motor de facturación
-node tests/test_billing.js
-
-# Tests de integración de pasarelas Stripe y PayPal
-node tests/test_payments.js
+npm run package
 ```
 
-Para previsualizar las pantallas en tu navegador local sin instalar la extensión:
+Eso crea `dist/focus-revenue-blocker-0.2.0.zip`. Descomprímelo y carga esa carpeta con **Cargar descomprimida**. No cargues el zip directamente: Chrome pide la carpeta.
+
+## Conectar Stripe y PayPal sin pegar una clave peligrosa
+
+La extensión no tiene servidor. Las claves se quedan en este navegador, **sin cifrar**. No las subas a git.
+
+**Stripe.** En el Dashboard, modo test, crea una Restricted Key con lectura de Charges y Balance. Tiene que empezar por `rk_test_`. No pegues una clave `sk_` (secreta) ni una `pk_` (publicable): la primera puede cobrar, la segunda no puede leer cobros, y las dos se rechazan o no sirven. Puedes conectar más de una cuenta. Stripe Connect (el botón de “conectar con Stripe”) necesita un backend; esta versión no lo trae.
+
+**PayPal.** Crea una app REST en el sandbox de developer.paypal.com con permiso de Transaction Search. El Client Secret queda visible para quien use este navegador. No uses una app Live en el piloto. Para producción hace falta un servidor que guarde el secreto y le devuelva a la extensión solo el total del día.
+
+**Sin claves, para ver el flujo.** En el paso de cuentas (o en Ajustes → Cuentas):
+
+- Stripe: `rk_test_mock_ok` simula 80 € de hoy. `rk_test_mock_extra` simula otros 25 €. `rk_test_mock_error` muestra un error.
+- PayPal, con sandbox marcado: Client ID `mock_paypal` y secreto `mock_paypal_secret` simulan 40 €.
+
+La pantalla dice que es una simulación y no llama a Stripe ni a PayPal. Esos cobros no son dinero real.
+
+Un cobro anotado a mano (transferencia, Bizum, efectivo) sí cuenta. Una factura emitida y no cobrada no abre el bloqueo, salvo que actives esa opción en Cuentas.
+
+## Cómo se usa
+
+El bloqueo empieza a las 08:00 (se cambia en Sitios). Antes de esa hora las webs siguen abiertas. LinkedIn viene apagado. Al llegar a la meta, o durante una pausa, las reglas se quitan. Al día siguiente el contador vuelve a cero; el dinero de ayer no cuenta.
+
+La referencia del 3% es solo un número. No se cobra sola. El botón de pago permanece apagado hasta que pegues un Payment Link https en este navegador, y ese enlace tiene el importe fijo de Stripe, no el 3% calculado.
+
+## Piloto cerrado
+
+Lee [docs/PILOTO.md](docs/PILOTO.md). No publiques la extensión ni pidas dinero todavía. Las decisiones que quedan abiertas están en [docs/SEGURIDAD.md](docs/SEGURIDAD.md).
+
+## Tests
+
 ```bash
-npm run preview
-# Accede a http://localhost:3000/test-preview/
+npm test
+npm install
+npx playwright install chromium
+npm run test:e2e
 ```
 
----
+El recorrido de extremo a extremo usa el Chromium de Playwright (Chrome for Testing). El Chrome de marca reciente ignora `--load-extension`.
 
-## 📄 Licencia
+`npm test` no llama a internet. Si en el entorno existe `STRIPE_RESTRICTED_TEST_KEY` con una `rk_test_`, el test de pagos comprueba esa clave contra la API real y no la escribe en disco.
 
-Desarrollado bajo licencia MIT por Jorge Morado (`jorge@morado.one`). Ver [LICENSE](LICENSE) para más detalles.
+La vista previa estática (no aplica reglas de red) es `npm run preview` y `http://localhost:3000/test-preview/`.
+
+## Chrome Web Store
+
+Todavía no. La lista de permisos, la política de privacidad y lo que falta para publicar está en [docs/TIENDA_CHROME.md](docs/TIENDA_CHROME.md).
+
+## Licencia
+
+MIT. Contacto: Jorge Morado (`jorge@morado.one`).

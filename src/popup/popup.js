@@ -1,5 +1,5 @@
 /**
- * FocusRevenue Popup Controller (SpaceX / Starlink HUD Edition)
+ * Popup. Lee el estado local y deja anotar un cobro real o pausar el bloqueo.
  */
 
 let appState = null;
@@ -12,99 +12,94 @@ document.addEventListener('DOMContentLoaded', async () => {
   startCountdownTicker();
 });
 
+function openDashboard(hash) {
+  const path = `src/dashboard/dashboard.html${hash || ''}`;
+  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL && chrome.tabs) {
+    chrome.tabs.create({ url: chrome.runtime.getURL(path) });
+    return;
+  }
+  window.open(`../dashboard/${path.split('/').pop()}`, '_blank');
+}
+
 async function refreshUI() {
   appState = await StorageService.getState();
   appProgress = BillingEngine.calculateDailyProgress(appState);
-
-  // Sync rules dynamically
   await RuleManager.syncRules(appState, appProgress);
-
-  renderProgress(appProgress);
+  renderProgress(appProgress, appState);
   renderStatusBadge(appProgress);
   renderEmergencyBanner(appProgress, appState);
   renderReminders(appState, appProgress.today);
 }
 
 function renderReminders(state, todayStr) {
-  const billingCard = document.getElementById('popupBillingReminder');
-  const penaltyCard = document.getElementById('popupPenaltyReminder');
-
-  if (typeof MonetizationService !== 'undefined') {
-    const showBilling = MonetizationService.shouldShowBillingReminder(state, todayStr);
-    const showPenalty = MonetizationService.shouldShowPenaltyReminder(state, todayStr);
-
-    if (billingCard) {
-      if (showBilling) billingCard.classList.remove('hidden');
-      else billingCard.classList.add('hidden');
-    }
-
-    if (penaltyCard) {
-      if (showPenalty) penaltyCard.classList.remove('hidden');
-      else penaltyCard.classList.add('hidden');
-    }
-  }
+  const setup = document.getElementById('setupBanner');
+  const billing = document.getElementById('popupBillingReminder');
+  const onboarded = state.reminders && state.reminders.onboardingCompleted;
+  setup.classList.toggle('hidden', !!onboarded);
+  const showBilling = onboarded && MonetizationService.shouldShowBillingReminder(state, todayStr);
+  billing.classList.toggle('hidden', !showBilling);
 }
 
-function renderProgress(p) {
-  const currentEl = document.getElementById('currentRevenue');
-  const targetEl = document.getElementById('targetRevenue');
-  const percentBadge = document.getElementById('percentBadge');
-  const fillEl = document.getElementById('progressBarFill');
-  const subtextEl = document.getElementById('progressSubtext');
-  const confirmedEl = document.getElementById('confirmedVal');
-  const issuedEl = document.getElementById('issuedVal');
-  const feeEl = document.getElementById('feeVal');
-  const dateEl = document.getElementById('currentDateLabel');
+function renderProgress(progress, state) {
+  const money = (amount) => BillingEngine.formatCurrency(amount, progress.currency, progress.symbol);
+  document.getElementById('currentDateLabel').textContent = `Hoy · ${progress.today}`;
+  document.getElementById('currentRevenue').textContent = money(progress.totalDailyRevenue);
+  document.getElementById('targetRevenue').textContent = money(progress.target);
+  document.getElementById('percentBadge').textContent = `${progress.progressPercent}%`;
+  document.getElementById('progressBarFill').style.width = `${progress.progressPercent}%`;
+  document.getElementById('progressTrack').setAttribute('aria-valuenow', String(progress.progressPercent));
+  document.getElementById('confirmedVal').textContent = money(progress.confirmedTotal);
+  document.getElementById('issuedVal').textContent = money(progress.issuedTotal);
+  document.getElementById('feeVal').textContent = money(progress.estimatedFee);
 
-  dateEl.textContent = `SYS.DATE: ${p.today}`;
-  currentEl.textContent = BillingEngine.formatCurrency(p.totalDailyRevenue, p.currency, p.symbol);
-  targetEl.textContent = BillingEngine.formatCurrency(p.target, p.currency, p.symbol);
-  percentBadge.textContent = `${p.progressPercent}%`;
-  fillEl.style.width = `${Math.min(100, p.progressPercent)}%`;
-
-  if (p.isGoalMet) {
-    subtextEl.innerHTML = `TARGET ACHIEVED // ALL VECTORS CLEARED`;
-    fillEl.style.background = '#00f59b';
-    fillEl.style.boxShadow = '0 0 10px rgba(0, 245, 155, 0.4)';
+  const sub = document.getElementById('progressSubtext');
+  const note = document.getElementById('shieldWindowNote');
+  const fill = document.getElementById('progressBarFill');
+  if (progress.isGoalMet) {
+    sub.textContent = 'Meta conseguida. Las webs de ocio están abiertas.';
+    fill.style.background = '#00f59b';
+  } else if (!progress.isShieldActive) {
+    const hour = String((state.shield && state.shield.startHour) || 8).padStart(2, '0');
+    sub.textContent = `Aún no es la hora del bloqueo. Empieza a las ${hour}:00.`;
+    note.textContent = '';
   } else {
-    subtextEl.innerHTML = `DELTA: <strong>${BillingEngine.formatCurrency(p.remainingToGoal, p.currency, p.symbol)}</strong> TO CLEAR SHIELD`;
-    fillEl.style.background = 'linear-gradient(90deg, #00e5ff 0%, #00f59b 100%)';
-    fillEl.style.boxShadow = '0 0 10px rgba(0, 229, 255, 0.4)';
+    sub.innerHTML = `Te faltan <strong>${money(progress.remainingToGoal)}</strong> para abrir las webs.`;
+    fill.style.background = 'linear-gradient(90deg, #00e5ff 0%, #00f59b 100%)';
   }
-
-  confirmedEl.textContent = BillingEngine.formatCurrency(p.confirmedTotal, p.currency, p.symbol);
-  issuedEl.textContent = BillingEngine.formatCurrency(p.issuedTotal, p.currency, p.symbol);
-  feeEl.textContent = BillingEngine.formatCurrency(p.estimatedFee, p.currency, p.symbol);
+  if (progress.otherCurrencyTotal > 0) {
+    note.textContent = 'Hay cobros en otra moneda. No cuentan para esta meta.';
+  } else if (progress.isShieldActive && !progress.isGoalMet) {
+    note.textContent = 'El 3% es solo una referencia. No se cobra solo.';
+  } else if (progress.isGoalMet) {
+    note.textContent = '';
+  }
 }
 
-function renderStatusBadge(p) {
+function renderStatusBadge(progress) {
   const badge = document.getElementById('statusBadge');
   const text = document.getElementById('statusText');
-
   badge.className = 'hud-status-badge';
-
-  if (p.isEmergencyActive) {
+  if (progress.isEmergencyActive) {
     badge.classList.add('status-override');
-    text.textContent = 'OVERRIDE ACTIVE';
-  } else if (p.isGoalMet) {
+    text.textContent = 'En pausa';
+  } else if (progress.isGoalMet || !progress.isShieldActive) {
     badge.classList.add('status-unlocked');
-    text.textContent = 'CLEARED';
+    text.textContent = progress.isGoalMet ? 'Meta hecha' : 'Abierto';
   } else {
     badge.classList.add('status-locked');
-    text.textContent = 'LOCK ACTIVE';
+    text.textContent = 'Bloqueado';
   }
 }
 
-function renderEmergencyBanner(p, state) {
+function renderEmergencyBanner(progress, state) {
   const banner = document.getElementById('emergencyBanner');
   const countdown = document.getElementById('emergencyCountdown');
-
-  if (p.isEmergencyActive && state.emergencyExit.expiresAt > Date.now()) {
+  if (progress.isEmergencyActive && state.emergencyExit.expiresAt > Date.now()) {
     banner.classList.remove('hidden');
     const remainingSec = Math.max(0, Math.floor((state.emergencyExit.expiresAt - Date.now()) / 1000));
     const mins = Math.floor(remainingSec / 60);
     const secs = remainingSec % 60;
-    countdown.textContent = `${mins}:${secs < 10 ? '0' : ''}${secs} REMAINING (${state.emergencyExit.reason || 'DIRECT OVERRIDE'})`;
+    countdown.textContent = `${mins}:${secs < 10 ? '0' : ''}${secs} · ${state.emergencyExit.reason || 'Pausa'}`;
   } else {
     banner.classList.add('hidden');
   }
@@ -114,151 +109,76 @@ function startCountdownTicker() {
   if (countdownTimer) clearInterval(countdownTimer);
   countdownTimer = setInterval(async () => {
     if (appProgress && appProgress.isEmergencyActive) {
-      if (Date.now() >= appState.emergencyExit.expiresAt) {
-        await refreshUI();
-      } else {
-        renderEmergencyBanner(appProgress, appState);
-      }
+      if (Date.now() >= appState.emergencyExit.expiresAt) await refreshUI();
+      else renderEmergencyBanner(appProgress, appState);
     }
   }, 1000);
 }
 
 function setupEventListeners() {
-  // Quick injection buttons
-  document.querySelectorAll('.btn-hud-chip').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      const type = e.target.getAttribute('data-type');
-      const amount = Number(e.target.getAttribute('data-amount'));
-      await addIncome(type, amount);
-    });
-  });
-
-  // Custom injection form
-  const form = document.getElementById('customIncomeForm');
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  document.getElementById('manualIncomeForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const error = document.getElementById('manualError');
     const amount = Number(document.getElementById('inputAmount').value);
-    const type = document.getElementById('inputType').value;
-    if (amount > 0) {
-      await addIncome(type, amount);
-      document.getElementById('inputAmount').value = '';
-    }
-  });
-
-  // Emergency Modal
-  const emergencyModal = document.getElementById('emergencyModal');
-  const btnTrigger = document.getElementById('btnEmergencyTrigger');
-  const btnClose = document.getElementById('btnCloseModal');
-  const btnConfirm = document.getElementById('btnConfirmEmergency');
-  const btnCancelEmergency = document.getElementById('btnCancelEmergency');
-
-  btnTrigger.addEventListener('click', () => {
-    emergencyModal.classList.remove('hidden');
-  });
-
-  btnClose.addEventListener('click', () => {
-    emergencyModal.classList.add('hidden');
-  });
-
-  btnConfirm.addEventListener('click', async () => {
-    const duration = Number(document.getElementById('emergencyDuration').value) || 10;
-    const reason = document.getElementById('emergencyReason').value.trim() || 'Gestión cliente urgente';
-
-    appState.emergencyExit.isActive = true;
-    appState.emergencyExit.durationMinutes = duration;
-    appState.emergencyExit.expiresAt = Date.now() + (duration * 60 * 1000);
-    appState.emergencyExit.reason = reason;
-    appState.emergencyExit.history.unshift({
-      timestamp: new Date().toISOString(),
-      durationMinutes: duration,
-      reason
+    const created = BillingEngine.createManualTransaction({
+      amount,
+      source: 'manual',
+      currency: appState.dailyGoal.currency,
+      date: appState.dailyGoal.date,
+      description: 'Cobro anotado a mano'
     });
-
+    if (!created.ok) {
+      error.textContent = created.error;
+      return;
+    }
+    error.textContent = '';
+    created.transaction.potentialDuplicate = BillingEngine.detectDuplicates(created.transaction, appState.transactions);
+    appState.transactions.unshift(created.transaction);
     await StorageService.setState(appState);
-    emergencyModal.classList.add('hidden');
+    document.getElementById('inputAmount').value = '';
+    await refreshUI();
+  });
+
+  const modal = document.getElementById('emergencyModal');
+  document.getElementById('btnEmergencyTrigger').addEventListener('click', () => {
+    document.getElementById('emergencyError').textContent = '';
+    modal.classList.remove('hidden');
+    document.getElementById('emergencyReason').focus();
+  });
+  document.getElementById('btnCloseModal').addEventListener('click', () => modal.classList.add('hidden'));
+  document.getElementById('btnConfirmEmergency').addEventListener('click', async () => {
+    const result = activateEmergency(appState, {
+      minutes: document.getElementById('emergencyDuration').value,
+      reason: document.getElementById('emergencyReason').value
+    });
+    if (!result.ok) {
+      document.getElementById('emergencyError').textContent = result.error;
+      return;
+    }
+    appState = result.state;
+    await StorageService.setState(appState);
+    modal.classList.add('hidden');
     document.getElementById('emergencyReason').value = '';
     await refreshUI();
   });
-
-  btnCancelEmergency.addEventListener('click', async () => {
-    appState.emergencyExit.isActive = false;
-    appState.emergencyExit.expiresAt = 0;
+  document.getElementById('btnCancelEmergency').addEventListener('click', async () => {
+    appState = cancelEmergency(appState);
     await StorageService.setState(appState);
     await refreshUI();
   });
 
-  // Daily Reminder Actions
-  const btnSetupBilling = document.getElementById('btnPopupSetupBilling');
-  if (btnSetupBilling) {
-    btnSetupBilling.addEventListener('click', () => {
-      const url = '../dashboard/dashboard.html?tab=tab-billing';
-      if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create) {
-        chrome.tabs.create({ url });
-      } else {
-        window.open(url, '_blank');
-      }
-    });
-  }
-
-  const btnDismissBilling = document.getElementById('btnDismissBillingReminder');
-  if (btnDismissBilling) {
-    btnDismissBilling.addEventListener('click', async () => {
-      if (typeof MonetizationService !== 'undefined') {
-        MonetizationService.dismissReminder(appState, 'billing', appProgress.today);
-        await StorageService.setState(appState);
-        await refreshUI();
-      }
-    });
-  }
-
-  const btnQuickDaily = document.getElementById('btnQuickPenaltyDaily');
-  if (btnQuickDaily) {
-    btnQuickDaily.addEventListener('click', async () => {
-      if (typeof MonetizationService !== 'undefined') {
-        MonetizationService.setCommitment(appState, 'daily', 9.99);
-        await StorageService.setState(appState);
-        await refreshUI();
-      }
-    });
-  }
-
-  const btnQuickWeekly = document.getElementById('btnQuickPenaltyWeekly');
-  if (btnQuickWeekly) {
-    btnQuickWeekly.addEventListener('click', async () => {
-      if (typeof MonetizationService !== 'undefined') {
-        MonetizationService.setCommitment(appState, 'weekly', 49.99);
-        await StorageService.setState(appState);
-        await refreshUI();
-      }
-    });
-  }
-
-  const btnDismissPenalty = document.getElementById('btnDismissPenaltyReminder');
-  if (btnDismissPenalty) {
-    btnDismissPenalty.addEventListener('click', async () => {
-      if (typeof MonetizationService !== 'undefined') {
-        MonetizationService.dismissReminder(appState, 'penalty', appProgress.today);
-        await StorageService.setState(appState);
-        await refreshUI();
-      }
-    });
-  }
-
-  // Open Mission Control (Dashboard)
+  document.getElementById('btnFinishSetup').addEventListener('click', () => openDashboard('?welcome=1'));
+  document.getElementById('btnPopupSetupBilling').addEventListener('click', () => openDashboard('?tab=tab-billing'));
+  document.getElementById('btnDismissBillingReminder').addEventListener('click', async () => {
+    MonetizationService.dismissReminder(appState, 'billing', appProgress.today);
+    await StorageService.setState(appState);
+    await refreshUI();
+  });
   document.getElementById('btnOpenDashboard').addEventListener('click', () => {
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.openOptionsPage) {
       chrome.runtime.openOptionsPage();
-    } else {
-      window.open('../dashboard/dashboard.html', '_blank');
+      return;
     }
+    openDashboard('');
   });
-}
-
-async function addIncome(type, amount) {
-  const newTx = BillingEngine.generateMockTransaction(type, amount);
-  newTx.potentialDuplicate = BillingEngine.detectDuplicates(newTx, appState.transactions);
-
-  appState.transactions.unshift(newTx);
-  await StorageService.setState(appState);
-  await refreshUI();
 }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "FocusRevenue — Bloqueador por Meta de Facturación",
-  "version": "0.1.0",
-  "description": "Bloquea distracciones hasta que alcances tu meta diaria de facturación en Stripe o PayPal. Diseñado para emprendedores y creadores.",
+  "name": "FocusRevenue — Bloqueador por meta de facturación",
+  "version": "0.2.0",
+  "description": "Bloquea las webs que te distraen hasta que el dinero de hoy llega a tu meta. Lee cobros de Stripe y PayPal en solo lectura.",
   "homepage_url": "https://moradotheone.github.io/focus-revenue-blocker/",
   "icons": {
     "16": "icons/icon16.png",
@@ -17,7 +17,7 @@
       "32": "icons/icon32.png",
       "48": "icons/icon48.png"
     },
-    "default_title": "FocusRevenue // Telemetry HUD"
+    "default_title": "FocusRevenue"
   },
   "options_ui": {
     "page": "src/dashboard/dashboard.html",
@@ -35,7 +35,7 @@
   "host_permissions": [
     "https://api.stripe.com/*",
     "https://api-m.paypal.com/*",
-    "https://api.sandbox.paypal.com/*",
+    "https://api-m.sandbox.paypal.com/*",
     "*://*.twitter.com/*",
     "*://*.x.com/*",
     "*://*.youtube.com/*",
@@ -43,24 +43,21 @@
     "*://*.reddit.com/*",
     "*://*.tiktok.com/*",
     "*://*.facebook.com/*",
-    "*://*.twitch.tv/*",
-    "*://*.linkedin.com/*"
+    "*://*.twitch.tv/*"
   ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'self'"
+  },
   "web_accessible_resources": [
     {
       "resources": [
         "src/blocked/blocked.html",
         "src/blocked/blocked.css",
-        "src/blocked/blocked.js",
-        "src/lib/storage.js",
-        "src/lib/billing.js",
-        "src/lib/rules.js",
-        "src/lib/payments.js",
-        "src/lib/monetization.js",
-        "icons/icon16.png",
-        "icons/icon32.png",
-        "icons/icon48.png",
-        "icons/icon128.png"
+        "src/blocked/blocked.js"
       ],
       "matches": ["<all_urls>"]
     }

@@ -3,132 +3,96 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FOCUS//SHIELD — RESTRICTED ACCESS</title>
+  <title>FocusRevenue — sitio bloqueado</title>
   <link rel="stylesheet" href="blocked.css">
 </head>
 <body>
-  <!-- Starfield / Orbital background grid -->
-  <div class="orbital-grid"></div>
+  <div class="orbital-grid" aria-hidden="true"></div>
 
-  <div class="hud-blocked-card">
-    <!-- Header Indicator -->
+  <main class="hud-blocked-card">
     <div class="hud-topline">
       <div class="topline-brand">
-        <span class="blinking-dot"></span>
-        <span class="brand-text">FOCUS<span>//</span>REVENUE SHIELD</span>
+        <span class="blinking-dot" aria-hidden="true"></span>
+        <span class="brand-text">FOCUS<span>//</span>REVENUE</span>
       </div>
-      <div class="vector-tag" id="blockedDomainTag">VECTOR // RESTRICTED</div>
+      <div class="vector-tag" id="blockedDomainTag">Sitio bloqueado</div>
     </div>
 
-    <!-- Main Message -->
     <div class="main-alert">
-      <h1 class="hud-headline">DISTRACTION SHIELD ENGAGED</h1>
-      <p class="hud-lead">Acceso pausado. Completa tu objetivo económico diario para restablecer el vector.</p>
+      <h1 class="hud-headline" id="blockedHeadline">Esto puede esperar</h1>
+      <p class="hud-lead" id="blockedLead">La web se abre sola cuando el dinero de hoy llega a tu meta. Si es urgente, puedes pausar el bloqueo.</p>
     </div>
 
-    <!-- Telemetry Box -->
-    <div class="telemetry-deck">
+    <section class="telemetry-deck" aria-labelledby="progressLabel">
       <div class="telemetry-bar-info">
-        <span class="metric-tag">REVENUE PROGRESS</span>
+        <span class="metric-tag" id="progressLabel">Progreso de hoy</span>
         <span class="metric-score" id="progressPercentText">0%</span>
       </div>
-      
-      <div class="precision-track">
+      <div class="precision-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="meterTrack">
         <div class="precision-fill" id="meterFill" style="width: 0%;"></div>
       </div>
-
       <div class="telemetry-values">
-        <span class="current-val" id="currentRevText">0.00 €</span>
-        <span class="divider">/</span>
-        <span class="target-val" id="targetRevText">200.00 €</span>
+        <span class="current-val" id="currentRevText">0,00 €</span>
+        <span class="divider" aria-hidden="true">/</span>
+        <span class="target-val" id="targetRevText">200,00 €</span>
       </div>
+      <p class="delta-callout" id="remainingCallout">Te faltan <strong>0,00 €</strong></p>
+    </section>
 
-      <div class="delta-callout" id="remainingCallout">
-        DELTA: <strong>0.00 €</strong> PARA DESBLOQUEAR
-      </div>
-    </div>
+    <blockquote class="tactical-quote">
+      <p id="quoteText">Primero el cobro. El scroll sigue ahí cuando cierres el día.</p>
+    </blockquote>
 
-    <!-- Tactical Quote -->
-    <div class="tactical-quote">
-      <span class="quote-prefix">//</span>
-      <p id="quoteText">«Factura primero, scrollea después. Tu atención es el activo más costoso de tu empresa.»</p>
-    </div>
-
-    <!-- Fast Telemetry Injection -->
-    <div class="injection-panel" id="quickLogCard">
-      <div class="panel-label">INYECCIÓN RÁPIDA DE COBRO CONFIRMADO O FACTURA</div>
-      <div class="chips-row">
-        <button class="btn-chip pill-btn" data-type="stripe" data-amount="50">+50 STRIPE</button>
-        <button class="btn-chip pill-btn" data-type="paypal" data-amount="30">+30 PAYPAL</button>
-        <button class="btn-chip pill-btn" data-type="invoice_issued" data-amount="100">+100 FACTURA</button>
-      </div>
-
+    <section class="injection-panel" id="quickLogCard">
+      <h2 class="panel-label">¿Ya te han pagado y no sale aquí?</h2>
       <form id="inlineIncomeForm" class="injection-form">
-        <input type="number" id="inlineAmount" placeholder="MONTO (€)" min="1" step="any" required>
-        <select id="inlineType">
-          <option value="stripe">STRIPE</option>
-          <option value="paypal">PAYPAL</option>
-          <option value="invoice_issued">FACTURA</option>
-        </select>
-        <button type="submit" class="btn-inject">REGISTRAR</button>
+        <label class="sr-only" for="inlineAmount">Importe cobrado</label>
+        <input type="number" id="inlineAmount" placeholder="Importe" min="0.01" step="0.01" inputmode="decimal" required>
+        <button type="submit" class="btn-inject">Anotar cobro</button>
       </form>
-    </div>
+      <p id="inlineError" class="form-error" role="alert"></p>
+    </section>
 
-    <!-- Cleared State Card -->
-    <div class="cleared-deck hidden" id="successBox">
-      <div class="cleared-indicator"></div>
-      <h2>TARGET ACHIEVED // SHIELD CLEARED</h2>
-      <p>Has alcanzado tu meta diaria de facturación. Todos los vectores de acceso quedan liberados.</p>
-      <button id="btnContinueToSite" class="btn-cleared-proceed">CONTINUAR AL SITIO</button>
-    </div>
+    <section class="cleared-deck hidden" id="successBox">
+      <h2 id="successTitle">Puedes entrar</h2>
+      <p id="successCopy">La meta de hoy está hecha o el bloqueo está en pausa.</p>
+      <button id="btnContinueToSite" class="btn-cleared-proceed" type="button">Continuar</button>
+    </section>
 
-    <!-- Command Actions -->
     <div class="command-bar">
-      <button id="btnEmergencyTrigger" class="btn-override">
-        ⏻ PROTOCOLO ANULACIÓN (10 MIN)
-      </button>
-      <a href="../dashboard/dashboard.html" class="link-deck">
-        ⊞ MISSION CONTROL
-      </a>
+      <button id="btnEmergencyTrigger" class="btn-override" type="button">Pausa de emergencia</button>
+      <a href="../dashboard/dashboard.html" class="link-deck" id="linkDashboard">Abrir ajustes</a>
     </div>
-  </div>
+  </main>
 
-  <!-- Emergency Override Modal -->
-  <div id="emergencyModal" class="hud-modal hidden">
+  <div id="emergencyModal" class="hud-modal hidden" role="dialog" aria-modal="true" aria-labelledby="emergencyTitle">
     <div class="hud-modal-card">
-      <div class="modal-top">
-        <span class="alert-square"></span>
-        <h3>DESVÍO TEMPORAL DE EMERGENCIA</h3>
-      </div>
-      <p>
-        Desbloqueo temporal sin coerción para responder a incidencias críticas o atención inmediata a clientes.
-      </p>
-      
+      <h3 id="emergencyTitle">Pausa de emergencia</h3>
+      <p>Unos minutos para resolver algo concreto. El motivo queda guardado solo en este navegador.</p>
       <div class="hud-field">
-        <label>VENTANA TEMPORAL</label>
+        <label for="emergencyDuration">Duración</label>
         <select id="emergencyDuration">
-          <option value="5">05 MINUTOS (RÁPIDO)</option>
-          <option value="10" selected>10 MINUTOS (RECOMENDADO)</option>
-          <option value="20">20 MINUTOS (EXTENDIDO)</option>
+          <option value="5">5 minutos</option>
+          <option value="10" selected>10 minutos</option>
+          <option value="20">20 minutos</option>
         </select>
       </div>
-
       <div class="hud-field">
-        <label>MOTIVO DEL DESVÍO</label>
-        <input type="text" id="emergencyReason" placeholder="Ej: Responder ticket urgente de cliente" required>
+        <label for="emergencyReason">Motivo</label>
+        <input type="text" id="emergencyReason" placeholder="Ejemplo: llamada con un cliente" maxlength="160" required>
       </div>
-
+      <p id="emergencyError" class="form-error" role="alert"></p>
       <div class="modal-actions">
-        <button id="btnCancelModal" class="btn-ghost">CANCELAR</button>
-        <button id="btnConfirmEmergency" class="btn-confirm-override">CONFIRMAR ANULACIÓN</button>
+        <button id="btnCancelModal" class="btn-ghost" type="button">Cancelar</button>
+        <button id="btnConfirmEmergency" class="btn-confirm-override" type="button">Activar pausa</button>
       </div>
     </div>
   </div>
 
+  <script src="../lib/shield.js"></script>
   <script src="../lib/storage.js"></script>
   <script src="../lib/billing.js"></script>
   <script src="../lib/rules.js"></script>
-  <script src="../lib/payments.js"></script>
   <script src="blocked.js"></script>
 </body>
 </html>

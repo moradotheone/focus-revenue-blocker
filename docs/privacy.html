@@ -95,7 +95,7 @@
     <div class="brand-tag">LEGAL & PRIVACY // CHROME WEB STORE COMPLIANT</div>
     <h1>Política de Privacidad de FocusRevenue</h1>
     <div class="badge">🔒 ARQUITECTURA DE PRIVACIDAD ESTRICTA (ZERO-PII)</div>
-    <p><strong>Última actualización:</strong> 23 de noviembre de 2026</p>
+    <p><strong>Última actualización:</strong> 28 de noviembre de 2026</p>
     <p>
       Esta Política de Privacidad describe cómo <strong>FocusRevenue</strong> («la Extensión», desarrollada por Jorge Morado, contacto: <code>jorge@morado.one</code>) gestiona y protege los datos cuando utilizas nuestra extensión para navegadores basados en Chromium.
     </p>
@@ -119,7 +119,7 @@
     </p>
     <ul>
       <li>Metas económicas diarias (importe numérico y divisa).</li>
-      <li>Claves de solo lectura de pasarelas de pago (Restricted API Keys de Stripe o credenciales OAuth de PayPal introducidas voluntariamente por el usuario).</li>
+      <li>Claves de solo lectura de Stripe (Restricted Keys <code>rk_test_</code> o <code>rk_live_</code>) y, si tú las pegas, el Client ID y el Client Secret de PayPal. <strong>No van cifradas.</strong> Quedan en <code>chrome.storage.local</code> de este perfil. Cualquiera con acceso al navegador puede leerlas. Por eso el piloto recomienda claves de prueba y una app PayPal de sandbox. Una clave secreta de Stripe (<code>sk_</code>) se rechaza y no se guarda.</li>
       <li>Metadatos numéricos de transacciones (importe numérico, fecha y fuente) para calcular el progreso diario.</li>
       <li>Historial de anulaciones de emergencia (motivo ingresado y duración).</li>
     </ul>
@@ -127,7 +127,7 @@
     <h2>4. Comunicaciones de Red y Terceros</h2>
     <ul>
       <li><strong>Stripe API (api.stripe.com):</strong> Las llamadas para consultar balances o cobros se realizan directamente desde tu navegador a los servidores oficiales de Stripe mediante HTTPS seguro. Las claves nunca pasan por servidores intermedios de FocusRevenue.</li>
-      <li><strong>PayPal API (api-m.paypal.com):</strong> Las consultas se ejecutan directamente con la API REST de PayPal.</li>
+      <li><strong>PayPal API (api-m.paypal.com o api-m.sandbox.paypal.com):</strong> Las consultas salen directo desde tu navegador. El Client Secret no puede protegerse dentro de una extensión; para usarlo en producción hace falta un servidor propio.</li>
       <li><strong>Pagos a FocusRevenue:</strong> Cuando liquidas tu cuota o penalización, el pago se realiza íntegramente dentro de los servidores seguros de <strong>Stripe Checkout</strong> con cifrado bancario TLS. FocusRevenue no almacena datos de tu tarjeta.</li>
     </ul>
 

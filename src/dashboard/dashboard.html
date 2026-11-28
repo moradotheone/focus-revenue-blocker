@@ -16,7 +16,7 @@
         <div class="brand-beacon"></div>
         <div>
           <div class="deck-brand-title">FOCUS<span>//</span>REVENUE</div>
-          <div class="deck-brand-sub">MISSION CONTROL v0.1</div>
+          <div class="deck-brand-sub">AJUSTES v0.2</div>
         </div>
       </div>
 
@@ -174,68 +174,71 @@
             <div>
               <div class="card-tag">INTEGRACIÓN OFICIAL DIRECTA // STRIPE & PAYPAL</div>
               <h3 class="card-heading">Pasarelas de Pago Oficiales</h3>
-              <p class="card-explainer">Conecta tus claves de solo lectura para extraer automáticamente los cobros del día sin intermediarios.</p>
+              <p class="card-explainer">Pega una Restricted Key de Stripe (rk_test_ o rk_live_) o una app de PayPal en sandbox. Puedes conectar varias cuentas de Stripe. Stripe Connect (OAuth) necesita un servidor; esta versión no lo tiene.</p>
             </div>
             <button class="btn-cyan-action" id="btnSyncAllGateways">🔄 SINCRONIZAR AHORA</button>
           </div>
 
           <div class="gateways-grid">
-            <!-- Stripe Gateway Box -->
             <div class="gateway-box">
               <div class="gateway-top">
                 <div class="gateway-title">
                   <span class="gateway-badge stripe">STRIPE</span>
-                  <span class="gateway-status" id="stripeStatusBadge">DESCONECTADO</span>
+                  <span class="gateway-status" id="stripeStatusBadge">Sin cuentas</span>
                 </div>
-                <label class="hud-switch-row">
-                  <input type="checkbox" id="stripeEnabledToggle">
-                  <span class="hud-slider"></span>
-                </label>
               </div>
-              <div class="grid-field">
-                <label>RESTRICTED API KEY (rk_live_... / rk_test_...)</label>
-                <input type="password" id="stripeApiKeyInput" placeholder="rk_live_••••••••••••••••••••">
-              </div>
-              <div class="gateway-actions">
-                <button class="btn-hud-ghost btn-sm" id="btnTestStripe">PROBAR CONEXIÓN</button>
-                <span class="sync-timestamp" id="stripeLastSyncText">Nunca</span>
-              </div>
+              <div id="stripeAccountsList"></div>
+              <form id="addStripeAccountForm">
+                <div class="grid-field">
+                  <label for="stripeAccountLabel">Nombre de la cuenta</label>
+                  <input type="text" id="stripeAccountLabel" placeholder="Ejemplo: Consultoría" maxlength="40">
+                </div>
+                <div class="grid-field">
+                  <label for="stripeAccountKey">Restricted Key de solo lectura</label>
+                  <input type="password" id="stripeAccountKey" placeholder="rk_test_…" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="gateway-actions">
+                  <button class="btn-hud-ghost btn-sm" id="btnConnectStripe" type="submit">Probar y conectar</button>
+                </div>
+              </form>
+              <p id="stripeConnectFeedback" class="connect-feedback" role="status" aria-live="polite"></p>
             </div>
 
-            <!-- PayPal Gateway Box -->
             <div class="gateway-box">
               <div class="gateway-top">
                 <div class="gateway-title">
                   <span class="gateway-badge paypal">PAYPAL</span>
-                  <span class="gateway-status" id="paypalStatusBadge">DESCONECTADO</span>
+                  <span class="gateway-status" id="paypalStatusBadge">Desconectado</span>
                 </div>
-                <label class="hud-switch-row">
-                  <input type="checkbox" id="paypalEnabledToggle">
-                  <span class="hud-slider"></span>
-                </label>
               </div>
               <div class="grid-field">
-                <label>CLIENT ID</label>
-                <input type="text" id="paypalClientIdInput" placeholder="Client ID de la aplicación PayPal">
+                <label for="paypalClientIdInput">Client ID</label>
+                <input type="text" id="paypalClientIdInput" placeholder="Client ID de la app PayPal" autocomplete="off" spellcheck="false">
               </div>
               <div class="grid-field">
-                <label>CLIENT SECRET</label>
-                <input type="password" id="paypalClientSecretInput" placeholder="••••••••••••••••••••">
+                <label for="paypalClientSecretInput">Client Secret</label>
+                <input type="password" id="paypalClientSecretInput" placeholder="Solo si vas a cambiarlo" autocomplete="off">
               </div>
               <div class="sandbox-toggle-row">
-                <label class="hud-checkbox-label">
-                  <input type="checkbox" id="paypalSandboxToggle"> Modo Sandbox (Pruebas)
+                <label class="hud-checkbox-label" for="paypalSandboxToggle">
+                  <input type="checkbox" id="paypalSandboxToggle" checked> Sandbox (recomendado para el piloto)
                 </label>
               </div>
               <div class="gateway-actions">
-                <button class="btn-hud-ghost btn-sm" id="btnTestPaypal">PROBAR CONEXIÓN</button>
-                <span class="sync-timestamp" id="paypalLastSyncText">Nunca</span>
+                <button class="btn-hud-ghost btn-sm" id="btnTestPaypal" type="button">Probar y conectar</button>
+                <button class="btn-hud-ghost btn-sm" id="btnDisconnectPaypal" type="button">Desconectar</button>
+                <span class="sync-timestamp" id="paypalLastSyncText"></span>
               </div>
+              <p id="paypalConnectFeedback" class="connect-feedback" role="status" aria-live="polite"></p>
             </div>
           </div>
 
           <div class="security-disclaimer">
-            🔒 <strong>Arquitectura de Privacidad Estricta:</strong> Las llamadas a Stripe y PayPal se realizan 100% de cliente a servidor oficial. Las claves se almacenan exclusivamente en tu navegador local (`chrome.storage.local`). Jamás se guardan números de tarjeta, emails ni datos personales de los clientes.
+            <strong>Cómo se guardan las claves.</strong>
+            Quedan en este navegador, sin cifrar. No las envíamos a un servidor de FocusRevenue.
+            Stripe: usa una Restricted Key con permiso de lectura de Charges y Balance. No pegues una clave sk_.
+            PayPal: el Client Secret se puede leer desde este navegador. Usa una app Sandbox. Para producción hace falta un servidor que guarde el secreto.
+            Para probar sin claves reales: Stripe <code>rk_test_mock_ok</code> (80 € simulados) y PayPal Client ID <code>mock_paypal</code> con secreto <code>mock_paypal_secret</code> (40 € simulados).
           </div>
         </div>
 
@@ -245,7 +248,7 @@
             <div>
               <div class="card-tag">INYECCIÓN DE EVENTOS // SIMULADOR DE PRUEBAS</div>
               <h3 class="card-heading">Simulador Rápido de Webhooks</h3>
-              <p class="card-explainer">Inyecta cobros ficticios para probar el comportamiento de desbloqueo sin claves reales.</p>
+              <p class="card-explainer">Estos botones no consultan Stripe ni PayPal. Sirven para ver cómo se abre el bloqueo. Quedan marcados como simulados.</p>
             </div>
             <div class="sim-buttons">
               <button class="btn-sim stripe" id="btnSimStripe">+ €85 STRIPE</button>
@@ -267,14 +270,17 @@
         <!-- Manual Logging Terminal -->
         <div class="hud-card">
           <div class="card-tag">REGISTRO MANUAL DE FACTURA O INGRESO</div>
+          <label class="hud-checkbox-label" for="includeIssuedToggle">
+            <input type="checkbox" id="includeIssuedToggle"> Contar también las facturas emitidas que todavía no se han cobrado
+          </label>
           <form id="addTxForm" class="tx-input-grid">
             <div class="grid-field">
               <label>ORIGEN DEL INGRESO</label>
               <select id="txType" required>
-                <option value="invoice_issued">Factura Emitida (Pendiente de Cobro)</option>
-                <option value="stripe">Stripe (Cobro Confirmado)</option>
-                <option value="paypal">PayPal (Cobro Confirmado)</option>
-                <option value="manual">Otro Cobro Verificado</option>
+                <option value="manual">Cobro ya recibido (transferencia, Bizum, efectivo)</option>
+                <option value="invoice_issued">Factura emitida, todavía no cobrada</option>
+                <option value="stripe">Cobro de Stripe que la API no ha traído</option>
+                <option value="paypal">Cobro de PayPal que la API no ha traído</option>
               </select>
             </div>
             <div class="grid-field">
@@ -322,7 +328,11 @@
         <div class="hud-card">
           <div class="card-tag">CONFIGURACIÓN DEL ESCUDO</div>
           <h3 class="card-heading">Vectores de Distracción</h3>
-          <p class="card-explainer">Activa o desactiva las plataformas a restringir cuando la meta económica del día no se ha alcanzado.</p>
+          <p class="card-explainer">Se bloquean a partir de la hora que elijas, hasta que llegue la meta. LinkedIn viene apagado porque a veces es trabajo.</p>
+          <div class="grid-field" style="max-width: 280px; margin: 12px 0;">
+            <label for="shieldStartHour">El bloqueo empieza a las</label>
+            <select id="shieldStartHour"></select>
+          </div>
 
           <div class="vectors-grid" id="sitesPresetsList">
             <!-- Preset items rendered dynamically -->
@@ -387,30 +397,23 @@
         <div class="hud-card">
           <div class="card-header-flex">
             <div>
-              <div class="card-tag">PASARELA DE COBRO OFICIAL // STRIPE MERCHANT LIVE</div>
-              <h3 class="card-heading">Cuenta de Stripe del Creador (Jorge)</h3>
+              <div class="card-tag">COBRO DE FOCUSREVENUE</div>
+              <h3 class="card-heading">Payment Link de Jorge</h3>
               <p class="card-explainer">
-                Liquidación oficial y canal directo de cobro mediante Stripe Checkout y Payment Links oficiales.
+                El 3% que ves es una estimación. No se cobra solo. Un Payment Link de Stripe tiene un importe fijo: no calcula el 3% de lo facturado. Pégalo aquí si quieres probar el botón. No se incluye ninguna clave en el código.
               </p>
             </div>
-            <div class="merchant-badge">
-              <span class="pulse-dot"></span>
-              <span>STRIPE LIVE CONNECTED</span>
-            </div>
           </div>
-
-          <div class="stripe-meta-grid">
-            <div class="stripe-meta-item">
-              <div class="stripe-meta-label">CLAVE PÚBLICA (PUBLISHABLE KEY)</div>
-              <div class="stripe-meta-val" id="stripeMerchantPkDisplay">pk_live_51ROSkRHVYSsld6jc...100O1tRqOTI</div>
+          <form id="merchantLinkForm" class="tx-input-grid">
+            <div class="grid-field span-2">
+              <label for="merchantPaymentLinkInput">Payment Link (https://buy.stripe.com/…)</label>
+              <input type="url" id="merchantPaymentLinkInput" placeholder="Vacío hasta que lo configures en este navegador" autocomplete="off">
             </div>
-            <div class="stripe-meta-item">
-              <div class="stripe-meta-label">PASARELA OFICIAL DE PAGO</div>
-              <div class="stripe-meta-val">
-                <a href="https://buy.stripe.com/6oUcN50Xyfty6s83OVb3q05" target="_blank" style="color: var(--cyan); text-decoration: underline;" id="merchantLinkAnchor">buy.stripe.com/6oUcN50Xyfty6s83OVb3q05</a>
-              </div>
+            <div class="grid-actions">
+              <button type="submit" class="btn-hud-ghost">Guardar enlace</button>
             </div>
-          </div>
+          </form>
+          <p id="merchantLinkFeedback" class="connect-feedback" role="status"></p>
         </div>
 
         <!-- Billing Cycle & Modality Selection -->
@@ -569,61 +572,75 @@
     </main>
   </div>
 
-  <!-- UPFRONT ONBOARDING WIZARD MODAL -->
   <div id="onboardingModal" class="hud-modal-overlay hidden">
-    <div class="hud-modal-box onboarding-box">
-      <div class="card-tag">DESPLIEGUE INICIAL // ONBOARDING STARLINK HUD</div>
-      <h2 style="font-family: var(--font-mono); font-size: 18px; color: #fff; margin: 8px 0;">Configuración de Enfoque y Facturación</h2>
-      <p style="font-size: 12px; color: var(--text-dim); margin-bottom: 20px;">
-        Configura tu meta económica y tu compromiso en 30 segundos para armar el escudo de bloqueo.
-      </p>
+    <div class="hud-modal-box onboarding-box" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+      <div class="card-tag" id="onboardingStepLabel">Paso 1 de 4</div>
+      <h2 id="onboardingTitle" style="font-family: var(--font-mono); font-size: 18px; color: #fff; margin: 8px 0;">Bienvenido</h2>
 
-      <div class="onboarding-step">
-        <label class="step-label">1. TU META DIARIA DE FACTURACIÓN</label>
+      <div id="onboarding-step-1">
+        <p style="font-size: 14px; color: var(--text-main); margin-bottom: 10px;">
+          FocusRevenue cierra las webs que te distraen hasta que el dinero de hoy llega a una meta que tú eliges.
+        </p>
+        <p style="font-size: 13px; color: var(--text-dim);">
+          Lee cobros de Stripe o PayPal, o los anotas tú. Cuando llegas, las webs se abren solas. Si hay una urgencia, puedes pausar el bloqueo unos minutos. No es una terapia ni un castigo.
+        </p>
+      </div>
+
+      <div id="onboarding-step-2" class="hidden">
+        <p style="font-size: 14px; color: var(--text-main); margin-bottom: 10px;">¿Cuánto quieres facturar hoy?</p>
         <div class="quick-chips-row" id="onboardingGoalChips">
-          <button type="button" class="btn-chip-goal active" data-goal="200">200 € / día (Recomendado)</button>
           <button type="button" class="btn-chip-goal" data-goal="100">100 € / día</button>
+          <button type="button" class="btn-chip-goal active" data-goal="200">200 € / día</button>
           <button type="button" class="btn-chip-goal" data-goal="500">500 € / día</button>
         </div>
+        <div class="grid-field" style="margin-top: 12px;">
+          <label for="onboardingGoalAmount">O escribe otra cifra</label>
+          <input type="number" id="onboardingGoalAmount" min="1" step="1" value="200">
+        </div>
       </div>
 
-      <div class="onboarding-step" style="margin-top: 16px;">
-        <label class="step-label">2. ESTABLECE TU COMPROMISO PROACTIVO ("SKIN IN THE GAME")</label>
-        <p style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">
-          Solo se aplica esta penalización voluntaria si terminas el ciclo sin cumplir tu meta ni usar anulación justificada.
+      <div id="onboarding-step-3" class="hidden">
+        <p style="font-size: 14px; color: var(--text-main); margin-bottom: 8px;">Conecta una cuenta, o sáltalo.</p>
+        <p style="font-size: 12px; color: var(--text-dim); margin-bottom: 12px;">
+          Si todavía no tienes claves, sigue. Podrás anotar cobros a mano. Para una prueba sin Stripe real usa <code>rk_test_mock_ok</code>.
         </p>
-        <div class="quick-chips-row" id="onboardingPenaltyChips">
-          <button type="button" class="btn-chip-penalty active" data-cycle="daily" data-amount="9.99">
-            <strong>9.99 € / DÍA</strong>
-            <span>Compromiso diario recomendado</span>
-          </button>
-          <button type="button" class="btn-chip-penalty" data-cycle="weekly" data-amount="49.99">
-            <strong>49.99 € / SEMANA</strong>
-            <span>Compromiso semanal</span>
-          </button>
-          <button type="button" class="btn-chip-penalty" data-cycle="none" data-amount="0">
-            <strong>SIN PENALIZACIÓN</strong>
-            <span>Solo cuota de éxito 3%</span>
-          </button>
+        <div class="grid-field">
+          <label for="onboardingStripeLabel">Nombre de la cuenta Stripe</label>
+          <input type="text" id="onboardingStripeLabel" placeholder="Ejemplo: Mi actividad" maxlength="40">
         </div>
+        <div class="grid-field">
+          <label for="onboardingStripeKey">Restricted Key (rk_test_…)</label>
+          <input type="password" id="onboardingStripeKey" placeholder="Vacío si lo dejas para luego" autocomplete="off" spellcheck="false">
+        </div>
+        <button type="button" id="btnOnboardingTestStripe" class="btn-hud-ghost btn-sm">Probar Stripe</button>
+        <p id="onboardingStripeFeedback" class="connect-feedback" role="status" aria-live="polite"></p>
+        <div class="grid-field" style="margin-top: 12px;">
+          <label for="onboardingPaypalId">PayPal Client ID (opcional)</label>
+          <input type="text" id="onboardingPaypalId" placeholder="mock_paypal para una prueba" autocomplete="off">
+        </div>
+        <div class="grid-field">
+          <label for="onboardingPaypalSecret">PayPal Client Secret</label>
+          <input type="password" id="onboardingPaypalSecret" placeholder="mock_paypal_secret" autocomplete="off">
+        </div>
+        <button type="button" id="btnOnboardingTestPaypal" class="btn-hud-ghost btn-sm">Probar PayPal</button>
+        <p id="onboardingPaypalFeedback" class="connect-feedback" role="status" aria-live="polite"></p>
       </div>
 
-      <div class="onboarding-step" style="margin-top: 16px;">
-        <label class="step-label">3. CONEXIÓN DE FACTURACIÓN (OPCIONAL AHORA)</label>
-        <input type="password" id="onboardingStripeKey" placeholder="Pega tu Restricted Key de Stripe (rk_live_...) o déjalo vacío" style="width: 100%; background: #05070a; border: 1px solid var(--border-subtle); color: #fff; padding: 8px 12px; font-family: var(--font-mono); font-size: 12px; border-radius: 2px;">
-        <div style="font-size: 10.5px; color: var(--text-muted); margin-top: 6px;">
-          Puedes conectar Stripe o PayPal más adelante o registrar facturas manualmente en cualquier momento.
-        </div>
+      <div id="onboarding-step-4" class="hidden">
+        <p style="font-size: 14px; color: var(--text-main); margin-bottom: 8px;">¿Qué sitios se bloquean hasta llegar a la meta?</p>
+        <div id="onboardingSites"></div>
       </div>
 
-      <div class="modal-actions" style="margin-top: 24px; display: flex; justify-content: flex-end; gap: 10px;">
-        <button id="btnFinishOnboarding" class="btn-cyan-action" style="padding: 12px 24px; font-size: 12px;">
-          🚀 ARMAR ESCUDO Y COMENZAR
-        </button>
+      <div class="modal-actions" style="margin-top: 24px; display: flex; justify-content: space-between; gap: 10px;">
+        <button id="btnOnboardingBack" class="btn-hud-ghost hidden" type="button">Atrás</button>
+        <span></span>
+        <button id="btnOnboardingNext" class="btn-cyan-action" type="button">Siguiente</button>
+        <button id="btnFinishOnboarding" class="btn-cyan-action hidden" type="button">Empezar</button>
       </div>
     </div>
   </div>
 
+  <script src="../lib/shield.js"></script>
   <script src="../lib/storage.js"></script>
   <script src="../lib/billing.js"></script>
   <script src="../lib/rules.js"></script>
