@@ -1,84 +1,117 @@
 const assert = require('assert');
 const { BillingEngine } = require('../src/lib/billing.js');
-const { DEFAULT_STATE, StorageService } = require('../src/lib/storage.js');
+const { activateEmergency } = require('../src/lib/shield.js');
 
-console.log('Running FocusRevenue MVP Unit Tests...\n');
+console.log('Running billing tests...\n');
 
-// Test 1: Daily progress calculation
-const state = JSON.parse(JSON.stringify(DEFAULT_STATE));
-state.dailyGoal.targetAmount = 200;
-state.dailyGoal.currency = 'EUR';
-state.dailyGoal.date = '2026-11-09';
-state.transactions = [
-  {
-    id: 'tx_1',
-    date: '2026-11-09',
-    source: 'stripe',
-    amount: 50.0,
-    isConfirmed: true,
-    potentialDuplicate: false
-  },
-  {
-    id: 'tx_2',
-    date: '2026-11-09',
-    source: 'invoice_issued',
-    amount: 100.0,
-    isConfirmed: false,
-    potentialDuplicate: false
-  }
-];
+function baseState(extra = {}) {
+  return {
+    dailyGoal: { targetAmount: 200, currency: 'EUR', symbol: '€', date: '2026-11-28' },
+    transactions: [],
+    shield: { startHour: 8, endHour: 24 },
+    settings: { includeIssuedInvoices: false },
+    emergencyExit: { isActive: false, expiresAt: 0, usedDates: [], history: [] },
+    monetization: { feePercentage: 3 },
+    ...extra
+  };
+}
 
-const progress = BillingEngine.calculateDailyProgress(state);
-assert.strictEqual(progress.confirmedTotal, 50.0, 'Confirmed total should be 50.0');
-assert.strictEqual(progress.issuedTotal, 100.0, 'Issued total should be 100.0');
-assert.strictEqual(progress.totalDailyRevenue, 150.0, 'Total daily revenue should be 150.0');
-assert.strictEqual(progress.remainingToGoal, 50.0, 'Remaining to goal should be 50.0');
-assert.strictEqual(progress.progressPercent, 75, 'Progress percent should be 75%');
-assert.strictEqual(progress.isGoalMet, false, 'Goal should not be met yet');
-assert.strictEqual(progress.estimatedFee, 4.5, 'Estimated fee should be 3% of 150 = 4.5');
-console.log('✓ Test 1 Passed: Daily progress and 3% fee calculations accurate.');
+const duringShield = new Date(2026, 10, 28, 10, 0, 0);
 
-// Test 2: Goal achieved
-state.transactions.push({
-  id: 'tx_3',
-  date: '2026-11-09',
-  source: 'paypal',
-  amount: 60.0,
-  isConfirmed: true,
-  potentialDuplicate: false
+const state = baseState({
+  transactions: [
+    { id: 'tx_1', date: '2026-11-28', source: 'stripe', amount: 50, currency: 'EUR', isConfirmed: true },
+    { id: 'tx_2', date: '2026-11-28', source: 'invoice_issued', amount: 100, currency: 'EUR', isConfirmed: false }
+  ]
 });
-const progressAchieved = BillingEngine.calculateDailyProgress(state);
-assert.strictEqual(progressAchieved.totalDailyRevenue, 210.0);
-assert.strictEqual(progressAchieved.remainingToGoal, 0);
-assert.strictEqual(progressAchieved.isGoalMet, true);
-assert.strictEqual(progressAchieved.isUnlocked, true);
-console.log('✓ Test 2 Passed: Goal achievement unlocks distraction sites.');
 
-// Test 3: Emergency exit active
-state.dailyGoal.targetAmount = 500; // not reached
-state.emergencyExit = {
-  isActive: true,
-  expiresAt: Date.now() + 600000, // 10 min in future
-  reason: 'Urgencia cliente'
-};
-const progressEmergency = BillingEngine.calculateDailyProgress(state);
-assert.strictEqual(progressEmergency.isGoalMet, false);
-assert.strictEqual(progressEmergency.isEmergencyActive, true);
-assert.strictEqual(progressEmergency.isUnlocked, true, 'Emergency bypass must unlock sites');
-console.log('✓ Test 3 Passed: Emergency bypass provides non-coercive unlock.');
+const progress = BillingEngine.calculateDailyProgress(state, duringShield);
+assert.strictEqual(progress.confirmedTotal, 50);
+assert.strictEqual(progress.issuedTotal, 100);
+assert.strictEqual(progress.totalDailyRevenue, 50, 'Las facturas sin cobrar no abren el bloqueo');
+assert.strictEqual(progress.remainingToGoal, 150);
+assert.strictEqual(progress.progressPercent, 25);
+assert.strictEqual(progress.isGoalMet, false);
+assert.strictEqual(progress.isUnlocked, false);
+assert.strictEqual(progress.estimatedFee, 1.5);
+console.log('✓ Cobros confirmados cuentan; las facturas emitidas no, por defecto.');
 
-// Test 4: Duplicate detection
-const existingTxs = [
-  { id: '1', date: '2026-11-09', amount: 150.0, isConfirmed: true }
-];
-const duplicateCandidate = { id: '2', date: '2026-11-09', amount: 150.0, isConfirmed: false };
-const isDup = BillingEngine.detectDuplicates(duplicateCandidate, existingTxs);
-assert.strictEqual(isDup, true, 'Matching amount between issued and confirmed must trigger duplicate warning');
-console.log('✓ Test 4 Passed: Risk of double counting detected properly.');
+state.settings.includeIssuedInvoices = true;
+const withInvoices = BillingEngine.calculateDailyProgress(state, duringShield);
+assert.strictEqual(withInvoices.totalDailyRevenue, 150);
+assert.strictEqual(withInvoices.estimatedFee, 4.5);
+console.log('✓ Si el usuario lo activa, las facturas emitidas sí cuentan.');
 
-// Test 5: Currency formatting
-const formatted = BillingEngine.formatCurrency(1250.50, 'EUR', '€');
-assert.ok(formatted.includes('1.250,50') || formatted.includes('1250,50') || formatted.includes('€'));
-console.log('✓ Test 5 Passed: Currency formatting handles amounts correctly.');
+state.settings.includeIssuedInvoices = false;
+state.transactions.push({ id: 'tx_3', date: '2026-11-28', source: 'paypal', amount: 160, currency: 'EUR', isConfirmed: true });
+const met = BillingEngine.calculateDailyProgress(state, duringShield);
+assert.strictEqual(met.totalDailyRevenue, 210);
+assert.strictEqual(met.isGoalMet, true);
+assert.strictEqual(met.isUnlocked, true);
+console.log('✓ Al llegar a la meta el bloqueo se abre.');
 
-console.log('\nAll 5 Unit Tests Passed Successfully! 🚀');
+state.transactions.push({ id: 'tx_usd', date: '2026-11-28', source: 'stripe', amount: 500, currency: 'USD', isConfirmed: true });
+const mixed = BillingEngine.calculateDailyProgress(state, duringShield);
+assert.strictEqual(mixed.totalDailyRevenue, 210);
+assert.strictEqual(mixed.otherCurrencyTotal, 500);
+console.log('✓ Un cobro en otra moneda no se suma a la meta.');
+
+const locked = baseState();
+const morning = new Date(2026, 10, 28, 7, 15, 0);
+const beforeHours = BillingEngine.calculateDailyProgress(locked, morning);
+assert.strictEqual(beforeHours.isShieldActive, false);
+assert.strictEqual(beforeHours.isUnlocked, true);
+const atNine = BillingEngine.calculateDailyProgress(locked, duringShield);
+assert.strictEqual(atNine.isShieldActive, true);
+assert.strictEqual(atNine.isUnlocked, false);
+console.log('✓ Antes de las 08:00 el escudo no bloquea.');
+
+const emergency = activateEmergency(baseState(), {
+  minutes: 10,
+  reason: 'Llamada con un cliente',
+  now: duringShield
+});
+assert.strictEqual(emergency.ok, true);
+const emergencyProgress = BillingEngine.calculateDailyProgress(emergency.state, duringShield);
+assert.strictEqual(emergencyProgress.isGoalMet, false);
+assert.strictEqual(emergencyProgress.isEmergencyActive, true);
+assert.strictEqual(emergencyProgress.isUnlocked, true);
+assert.ok(emergency.state.emergencyExit.usedDates.includes('2026-11-28'));
+console.log('✓ La pausa abre el bloqueo y recuerda el día.');
+
+assert.strictEqual(activateEmergency(baseState(), { minutes: 10, reason: 'no' }).ok, false);
+assert.strictEqual(activateEmergency(baseState(), { minutes: 15, reason: 'motivo válido' }).ok, false);
+console.log('✓ La pausa exige un motivo y una duración de 5, 10 o 20 minutos.');
+
+const duplicate = BillingEngine.detectDuplicates(
+  { id: '2', date: '2026-11-28', amount: 150, currency: 'EUR', isConfirmed: false, source: 'invoice_issued' },
+  [{ id: '1', date: '2026-11-28', amount: 150, currency: 'EUR', isConfirmed: true, source: 'stripe' }]
+);
+assert.strictEqual(duplicate, true);
+const sameConfirmed = BillingEngine.detectDuplicates(
+  { id: '2', date: '2026-11-28', amount: 150, currency: 'EUR', isConfirmed: true, source: 'paypal' },
+  [{ id: '1', date: '2026-11-28', amount: 150, currency: 'EUR', isConfirmed: true, source: 'stripe' }]
+);
+assert.strictEqual(sameConfirmed, false);
+console.log('✓ El aviso de duplicado compara factura contra cobro, no dos cobros iguales.');
+
+assert.strictEqual(BillingEngine.formatCurrency(1250.5, 'EUR'), '1.250,50 €');
+assert.strictEqual(BillingEngine.formatCurrency(40, 'USD'), '40,00 $');
+console.log('✓ El formato de importes es estable.');
+
+const manual = BillingEngine.createManualTransaction({ amount: 0, source: 'manual' });
+assert.strictEqual(manual.ok, false);
+const good = BillingEngine.createManualTransaction({
+  amount: 25.5,
+  source: 'manual',
+  currency: 'EUR',
+  date: '2026-11-28',
+  now: duringShield
+});
+assert.strictEqual(good.ok, true);
+assert.strictEqual(good.transaction.date, '2026-11-28');
+assert.strictEqual(good.transaction.isConfirmed, true);
+assert.strictEqual(good.transaction.simulated, false);
+console.log('✓ Un cobro manual válido queda confirmado y fechado en local.');
+
+console.log('\nBilling tests passed.');

@@ -1,12 +1,13 @@
 {
   "name": "focus-revenue-blocker-mvp",
-  "version": "0.1.0",
-  "description": "Bloqueador de distracciones por meta diaria de facturación para emprendedores (MVP v0)",
+  "version": "0.2.0",
+  "description": "Bloqueador de distracciones por meta diaria de facturación para emprendedores",
   "scripts": {
-    "test": "node tests/test_billing.js && node tests/test_payments.js && node tests/test_monetization.js",
+    "test": "node tests/test_billing.js && node tests/test_payments.js && node tests/test_rules.js && node tests/test_daily_reset.js && node tests/test_monetization.js",
+    "test:e2e": "playwright test",
     "preview": "python3 -m http.server 3000 --directory .",
     "generate-icons": "python3 icons/generate_icons.py",
-    "package": "zip -r ../focus-revenue-mvp-v0.zip . -x '*.git*' 'pilot/*' 'node_modules/*'"
+    "package": "node scripts/package.mjs"
   },
   "keywords": [
     "chrome-extension",
@@ -16,5 +17,8 @@
     "distraction-blocker"
   ],
   "author": "Jorge & Team",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
+  }
 }

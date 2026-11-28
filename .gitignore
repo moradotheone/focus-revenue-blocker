@@ -12,3 +12,9 @@ package-lock.json
 
 # Local scratch & artifacts
 .system_generated/
+dist/
+test-results/
+playwright-report/
+.env
+.env.*
+*.zip

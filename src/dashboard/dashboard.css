@@ -12,7 +12,7 @@
 
   --text-main: #f0f4f8;
   --text-dim: #7f8e9f;
-  --text-muted: #4e5b6e;
+  --text-muted: #93a4b8;
 
   --cyan: #00e5ff;
   --cyan-glow: rgba(0, 229, 255, 0.25);
@@ -1184,4 +1184,46 @@ body {
   border-color: var(--cyan);
   color: var(--cyan);
   box-shadow: 0 0 10px rgba(0, 229, 255, 0.15);
+}
+
+.connect-feedback {
+  font-size: 13px;
+  margin-top: 8px;
+  min-height: 1.2em;
+}
+
+.connect-feedback.ok { color: var(--green); }
+.connect-feedback.err { color: var(--red); }
+.connect-feedback.warn { color: var(--amber); }
+
+.account-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.account-row strong { display: block; }
+.account-row span { color: var(--text-dim); font-size: 12px; }
+
+.site-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.onboarding-box {
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }

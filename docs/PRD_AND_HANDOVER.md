@@ -182,8 +182,7 @@ zip -r /Users/moradotheone/Documents/devIA/focus-revenue-mvp-v0.zip . -x "*.git*
 
 ### Sprint 1: Motor de Monetización del Usuario (✅ Completado e Integrado)
 * **Pasarela Oficial de Cobro (Stripe Merchant Live de Jorge):**
-  * Clave pública oficial vinculada: `pk_live_51ROSkRHVYSsld6jc5I50FHvFKhb2XK7mW2HvZX78EoGEAXmDhCuMlwBNcd2nZifldUpjVWxyO7lo6KEDRh3RnmS100O1tRqOTI`
-  * Enlace oficial de Stripe Checkout / Payment Link: `https://buy.stripe.com/6oUcN50Xyfty6s83OVb3q05`
+  * Ninguna clave de Stripe (ni publicable, ni secreta, ni restringida) vive en el repositorio. El Payment Link se pega en el navegador del piloto, si Jorge quiere probar el botón. El 3% que muestra la extensión es una estimación: un Payment Link no calcula ese porcentaje.
 * **Cobro por Éxito (3%):**
   * Módulo `src/lib/monetization.js` calcula automáticamente el 3% de la facturación neta auditada en el ciclo.
   * Selector de periodicidad de facturación: diaria, semanal o mensual con cálculo dinámico de fechas.

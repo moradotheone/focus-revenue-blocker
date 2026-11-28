@@ -1,24 +1,52 @@
 /**
- * FocusRevenue Dashboard Controller (SpaceX / Starlink HUD Edition + Payments Engine)
+ * Ajustes de FocusRevenue: meta, cuentas, sitios y pausa.
  */
 
 let appState = null;
 let appProgress = null;
+let onboardingStep = 1;
+let onboardingShown = false;
 
 document.addEventListener('DOMContentLoaded', async () => {
+  fillHourSelect();
   setupTabNavigation();
   await refreshDashboard();
   setupEventListeners();
   setupPaymentEventListeners();
+  const params = new URLSearchParams(window.location.search);
+  const tab = params.get('tab');
+  if (tab) {
+    const button = document.querySelector(`[data-tab="${tab}"]`);
+    if (button) button.click();
+  }
 });
+
+function fillHourSelect() {
+  const select = document.getElementById('shieldStartHour');
+  if (!select || select.options.length) return;
+  for (let hour = 0; hour < 24; hour += 1) {
+    const option = document.createElement('option');
+    option.value = String(hour);
+    option.textContent = `${String(hour).padStart(2, '0')}:00`;
+    select.appendChild(option);
+  }
+}
+
+function setFeedback(id, message, kind) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = message || '';
+  el.className = `connect-feedback${kind ? ` ${kind}` : ''}`;
+}
+
+function money(amount, progress) {
+  return BillingEngine.formatCurrency(amount, progress.currency, progress.symbol);
+}
 
 async function refreshDashboard() {
   appState = await StorageService.getState();
   appProgress = BillingEngine.calculateDailyProgress(appState);
-
-  // Sync blocking rules dynamically
   await RuleManager.syncRules(appState, appProgress);
-
   renderTopBar(appProgress);
   renderOverview(appState, appProgress);
   renderGateways(appState);
@@ -33,230 +61,216 @@ async function refreshDashboard() {
 function renderDashboardReminders(state, todayStr) {
   const billingBanner = document.getElementById('dashBillingReminder');
   const penaltyBanner = document.getElementById('dashPenaltyReminder');
+  const showBilling = MonetizationService.shouldShowBillingReminder(state, todayStr);
+  const showPenalty = MonetizationService.shouldShowPenaltyReminder(state, todayStr);
+  billingBanner.classList.toggle('hidden', !showBilling);
+  penaltyBanner.classList.toggle('hidden', !showPenalty);
+}
 
-  if (typeof MonetizationService !== 'undefined') {
-    const showBilling = MonetizationService.shouldShowBillingReminder(state, todayStr);
-    const showPenalty = MonetizationService.shouldShowPenaltyReminder(state, todayStr);
-
-    if (billingBanner) {
-      if (showBilling) billingBanner.classList.remove('hidden');
-      else billingBanner.classList.add('hidden');
-    }
-
-    if (penaltyBanner) {
-      if (showPenalty) penaltyBanner.classList.remove('hidden');
-      else penaltyBanner.classList.add('hidden');
-    }
+function checkOnboarding(state) {
+  if (onboardingShown) return;
+  const done = state.reminders && state.reminders.onboardingCompleted;
+  const modal = document.getElementById('onboardingModal');
+  if (modal && !done) {
+    modal.classList.remove('hidden');
+    onboardingShown = true;
+    renderOnboardingSites();
+    showOnboardingStep(1);
+    const next = document.getElementById('btnOnboardingNext');
+    if (next) next.focus();
   }
 }
 
-let onboardingShown = false;
-function checkOnboarding(state) {
-  if (onboardingShown) return;
-  const isCompleted = state.reminders && state.reminders.onboardingCompleted;
-  const forceWelcome = window.location.search.includes('welcome=1');
-  const modal = document.getElementById('onboardingModal');
-
-  if (modal && (!isCompleted || forceWelcome)) {
-    modal.classList.remove('hidden');
-    onboardingShown = true;
+function showOnboardingStep(step) {
+  onboardingStep = step;
+  for (let i = 1; i <= 4; i += 1) {
+    document.getElementById(`onboarding-step-${i}`).classList.toggle('hidden', i !== step);
   }
+  const titles = ['Bienvenido', 'Tu meta de hoy', 'Cuentas de cobro', 'Sitios a bloquear'];
+  document.getElementById('onboardingTitle').textContent = titles[step - 1];
+  document.getElementById('onboardingStepLabel').textContent = `Paso ${step} de 4`;
+  document.getElementById('btnOnboardingBack').classList.toggle('hidden', step === 1);
+  document.getElementById('btnOnboardingNext').classList.toggle('hidden', step === 4);
+  document.getElementById('btnFinishOnboarding').classList.toggle('hidden', step !== 4);
+}
+
+function renderOnboardingSites() {
+  const container = document.getElementById('onboardingSites');
+  container.innerHTML = '';
+  (appState.blockedSites || []).forEach((site, index) => {
+    const label = document.createElement('label');
+    label.className = 'site-choice';
+    label.innerHTML = `<input type="checkbox" class="onboarding-site" data-index="${index}" ${site.enabled ? 'checked' : ''}> ${escapeHtml(site.domain)} <span>(${escapeHtml(site.category || '')})</span>`;
+    container.appendChild(label);
+  });
 }
 
 function setupTabNavigation() {
   const navItems = document.querySelectorAll('.nav-btn');
-  navItems.forEach(item => {
+  navItems.forEach((item) => {
     item.addEventListener('click', () => {
-      navItems.forEach(i => i.classList.remove('active'));
-      document.querySelectorAll('.console-tab').forEach(p => p.classList.remove('active'));
-
+      navItems.forEach((i) => i.classList.remove('active'));
+      document.querySelectorAll('.console-tab').forEach((pane) => pane.classList.remove('active'));
       item.classList.add('active');
       const tabId = item.getAttribute('data-tab');
-      const targetPane = document.getElementById(tabId);
-      if (targetPane) targetPane.classList.add('active');
-
-      const tabTitles = {
-        'tab-overview': ['CONSOLE // TELEMETRY', 'TELEMETRÍA GENERAL'],
-        'tab-billing': ['CONSOLE // GATEWAYS & INVOICES', 'PASARELAS & FACTURAS'],
-        'tab-sites': ['CONSOLE // SHIELD PROTOCOL', 'ESCUDO DE FOCO'],
-        'tab-emergency': ['CONSOLE // OVERRIDE LOG', 'ANULACIÓN DE EMERGENCIA'],
-        'tab-monetization': ['CONSOLE // COMMERCIAL MODEL', 'MODELO COMERCIAL & FEE']
+      const target = document.getElementById(tabId);
+      if (target) target.classList.add('active');
+      const titles = {
+        'tab-overview': ['Hoy', 'Tu día'],
+        'tab-billing': ['Cuentas', 'Cuentas y cobros'],
+        'tab-sites': ['Sitios', 'Sitios bloqueados'],
+        'tab-emergency': ['Pausa', 'Pausa de emergencia'],
+        'tab-monetization': ['Referencia', 'Referencia del 3%']
       };
-
-      if (tabTitles[tabId]) {
-        document.getElementById('deckSectionTag').textContent = tabTitles[tabId][0];
-        document.getElementById('pageTitle').textContent = tabTitles[tabId][1];
+      if (titles[tabId]) {
+        document.getElementById('deckSectionTag').textContent = titles[tabId][0];
+        document.getElementById('pageTitle').textContent = titles[tabId][1];
       }
     });
   });
 }
 
-function renderTopBar(p) {
+function renderTopBar(progress) {
   const indicator = document.getElementById('topStatusIndicator');
   const text = document.getElementById('topStatusText');
-
   indicator.className = 'hud-status';
-
-  if (p.isEmergencyActive) {
+  if (progress.isEmergencyActive) {
     indicator.classList.add('override');
-    text.textContent = `OVERRIDE ACTIVO (${p.emergencyMinutesLeft}M)`;
-  } else if (p.isGoalMet) {
+    text.textContent = `Pausa (${progress.emergencyMinutesLeft} min)`;
+  } else if (progress.isGoalMet) {
     indicator.classList.add('unlocked');
-    text.textContent = 'ESCUDO DESACTIVADO';
+    text.textContent = 'Meta hecha';
+  } else if (!progress.isShieldActive) {
+    indicator.classList.add('unlocked');
+    text.textContent = 'Aún no empieza';
   } else {
-    text.textContent = 'ESCUDO ACTIVO';
+    text.textContent = 'Bloqueado';
   }
 }
 
-function renderOverview(state, p) {
+function renderOverview(state, progress) {
   document.getElementById('targetAmountInput').value = state.dailyGoal.targetAmount;
   document.getElementById('currencySelect').value = state.dailyGoal.currency;
-
-  document.getElementById('cardTotalRevenue').textContent = BillingEngine.formatCurrency(p.totalDailyRevenue, p.currency, p.symbol);
-  document.getElementById('cardProgressPercent').textContent = `${p.progressPercent}% de meta alcanzada`;
-  document.getElementById('cardConfirmedRevenue').textContent = BillingEngine.formatCurrency(p.confirmedTotal, p.currency, p.symbol);
-  document.getElementById('cardIssuedRevenue').textContent = BillingEngine.formatCurrency(p.issuedTotal, p.currency, p.symbol);
-  document.getElementById('cardFeeEstimated').textContent = BillingEngine.formatCurrency(p.estimatedFee, p.currency, p.symbol);
-
-  const fillEl = document.getElementById('overviewProgressFill');
-  const remainingEl = document.getElementById('overviewRemainingText');
-
-  fillEl.style.width = `${Math.min(100, p.progressPercent)}%`;
-
-  if (p.isGoalMet) {
-    fillEl.style.background = '#00f59b';
-    remainingEl.textContent = 'OBJETIVO CUMPLIDO // ESCUDO LIBERADO';
+  document.getElementById('cardTotalRevenue').textContent = money(progress.totalDailyRevenue, progress);
+  document.getElementById('cardProgressPercent').textContent = progress.isGoalMet
+    ? 'Meta conseguida'
+    : `${progress.progressPercent}% de la meta`;
+  document.getElementById('cardConfirmedRevenue').textContent = money(progress.confirmedTotal, progress);
+  document.getElementById('cardIssuedRevenue').textContent = money(progress.issuedTotal, progress);
+  document.getElementById('cardFeeEstimated').textContent = money(progress.estimatedFee, progress);
+  const fill = document.getElementById('overviewProgressFill');
+  const remaining = document.getElementById('overviewRemainingText');
+  fill.style.width = `${progress.progressPercent}%`;
+  if (progress.isGoalMet) {
+    fill.style.background = '#00f59b';
+    remaining.textContent = 'Objetivo cumplido. El bloqueo está abierto.';
   } else {
-    fillEl.style.background = 'linear-gradient(90deg, #00e5ff 0%, #00f59b 100%)';
-    remainingEl.textContent = `DELTA: ${BillingEngine.formatCurrency(p.remainingToGoal, p.currency, p.symbol)}`;
+    fill.style.background = 'linear-gradient(90deg, #00e5ff 0%, #00f59b 100%)';
+    remaining.textContent = `Te faltan ${money(progress.remainingToGoal, progress)}`;
   }
-
-  // Active sites chips
-  const chipsContainer = document.getElementById('overviewDomainsChips');
-  chipsContainer.innerHTML = '';
-  const enabledSites = (state.blockedSites || []).filter(s => s.enabled);
-  if (enabledSites.length === 0) {
-    chipsContainer.innerHTML = '<span class="card-explainer">No hay vectores bloqueados actualmente.</span>';
+  const chips = document.getElementById('overviewDomainsChips');
+  chips.innerHTML = '';
+  const enabled = (state.blockedSites || []).filter((site) => site.enabled);
+  if (!enabled.length) {
+    chips.innerHTML = '<span class="card-explainer">No hay sitios bloqueados.</span>';
   } else {
-    enabledSites.forEach(s => {
+    enabled.forEach((site) => {
       const chip = document.createElement('span');
       chip.className = 'vector-chip';
-      chip.textContent = `🛡️ ${s.domain.toUpperCase()}`;
-      chipsContainer.appendChild(chip);
+      chip.textContent = site.domain;
+      chips.appendChild(chip);
     });
   }
 }
 
 function renderGateways(state) {
-  const providers = state.paymentProviders || {};
-
-  // Stripe
-  const stripe = providers.stripe || {};
-  const stripeToggle = document.getElementById('stripeEnabledToggle');
-  const stripeKeyInput = document.getElementById('stripeApiKeyInput');
-  const stripeBadge = document.getElementById('stripeStatusBadge');
-  const stripeLastSync = document.getElementById('stripeLastSyncText');
-
-  stripeToggle.checked = !!stripe.enabled;
-  stripeKeyInput.value = stripe.apiKey || '';
-  if (stripe.enabled && stripe.apiKey) {
-    stripeBadge.className = 'gateway-status connected';
-    stripeBadge.textContent = 'CONECTADO // ACTIVO';
-  } else {
-    stripeBadge.className = 'gateway-status';
-    stripeBadge.textContent = 'DESCONECTADO';
+  const accounts = (state.paymentProviders && state.paymentProviders.stripeAccounts) || [];
+  const list = document.getElementById('stripeAccountsList');
+  const badge = document.getElementById('stripeStatusBadge');
+  list.innerHTML = '';
+  const active = accounts.filter((account) => account.enabled && account.apiKey);
+  badge.textContent = active.length ? `${active.length} conectada${active.length === 1 ? '' : 's'}` : 'Sin cuentas';
+  badge.className = active.length ? 'gateway-status connected' : 'gateway-status';
+  if (!accounts.length) {
+    list.innerHTML = '<p class="card-explainer">Ninguna cuenta de Stripe conectada.</p>';
   }
-  stripeLastSync.textContent = stripe.lastSync 
-    ? `Sincronizado: ${new Date(stripe.lastSync).toLocaleTimeString('es-ES')}` 
-    : 'Nunca';
+  accounts.forEach((account) => {
+    const row = document.createElement('div');
+    row.className = 'account-row';
+    const mode = account.mode === 'mock' ? ' · simulada' : (account.mode === 'live' ? ' · producción' : '');
+    const today = account.lastTodayAmount == null ? '' : ` · hoy ${Number(account.lastTodayAmount).toFixed(2)}`;
+    const error = account.lastError ? `<span style="color:#ff3355">${escapeHtml(account.lastError)}</span>` : '';
+    row.innerHTML = `
+      <div>
+        <strong>${escapeHtml(account.label || 'Stripe')}</strong>
+        <span>${account.enabled ? 'Conectada' : 'Pausada'}${mode}${today}</span>
+        ${error}
+      </div>
+      <button type="button" class="btn-hud-ghost btn-sm btn-disconnect-stripe" data-id="${escapeHtml(account.id)}">Desconectar</button>
+    `;
+    list.appendChild(row);
+  });
+  list.querySelectorAll('.btn-disconnect-stripe').forEach((button) => {
+    button.addEventListener('click', async () => {
+      PaymentService.disconnectStripeAccount(appState, button.getAttribute('data-id'));
+      await StorageService.setState(appState);
+      setFeedback('stripeConnectFeedback', 'Cuenta desconectada. Sus cobros de hoy ya no cuentan.', 'ok');
+      await refreshDashboard();
+    });
+  });
 
-  // PayPal
-  const paypal = providers.paypal || {};
-  const paypalToggle = document.getElementById('paypalEnabledToggle');
-  const paypalClientId = document.getElementById('paypalClientIdInput');
-  const paypalSecret = document.getElementById('paypalClientSecretInput');
-  const paypalSandbox = document.getElementById('paypalSandboxToggle');
+  const paypal = (state.paymentProviders && state.paymentProviders.paypal) || {};
   const paypalBadge = document.getElementById('paypalStatusBadge');
-  const paypalLastSync = document.getElementById('paypalLastSyncText');
-
-  paypalToggle.checked = !!paypal.enabled;
-  paypalClientId.value = paypal.clientId || '';
-  paypalSecret.value = paypal.clientSecret || '';
-  paypalSandbox.checked = !!paypal.isSandbox;
-  if (paypal.enabled && paypal.clientId && paypal.clientSecret) {
-    paypalBadge.className = 'gateway-status connected';
-    paypalBadge.textContent = paypal.isSandbox ? 'CONECTADO // SANDBOX' : 'CONECTADO // LIVE';
-  } else {
-    paypalBadge.className = 'gateway-status';
-    paypalBadge.textContent = 'DESCONECTADO';
-  }
-  paypalLastSync.textContent = paypal.lastSync 
-    ? `Sincronizado: ${new Date(paypal.lastSync).toLocaleTimeString('es-ES')}` 
-    : 'Nunca';
+  const paypalId = document.getElementById('paypalClientIdInput');
+  const paypalSecret = document.getElementById('paypalClientSecretInput');
+  const sandbox = document.getElementById('paypalSandboxToggle');
+  if (document.activeElement !== paypalId) paypalId.value = paypal.clientId || '';
+  paypalSecret.value = '';
+  paypalSecret.placeholder = paypal.clientSecret ? 'Secreto guardado. Escríbelo solo para cambiarlo.' : 'Client Secret';
+  sandbox.checked = paypal.isSandbox !== false;
+  const connected = !!(paypal.enabled && paypal.clientId && paypal.clientSecret);
+  paypalBadge.textContent = connected ? (paypal.isSandbox === false ? 'Conectado · live' : 'Conectado · sandbox') : 'Desconectado';
+  paypalBadge.className = connected ? 'gateway-status connected' : 'gateway-status';
+  const sync = document.getElementById('paypalLastSyncText');
+  if (paypal.lastError) sync.textContent = paypal.lastError;
+  else if (paypal.lastTodayAmount != null) sync.textContent = `Hoy: ${Number(paypal.lastTodayAmount).toFixed(2)}`;
+  else sync.textContent = paypal.lastSync ? `Última lectura ${new Date(paypal.lastSync).toLocaleTimeString('es-ES')}` : '';
 }
 
-function renderTransactions(state, p) {
+function renderTransactions(state, progress) {
   const tbody = document.getElementById('txTableBody');
   tbody.innerHTML = '';
-
-  const alertBanner = document.getElementById('duplicateAlertBanner');
-  if (p.flaggedDuplicatesCount > 0) {
-    alertBanner.classList.remove('hidden');
-  } else {
-    alertBanner.classList.add('hidden');
+  document.getElementById('duplicateAlertBanner').classList.toggle('hidden', progress.flaggedDuplicatesCount === 0);
+  const issued = document.getElementById('includeIssuedToggle');
+  if (issued && document.activeElement !== issued) {
+    issued.checked = !!(state.settings && state.settings.includeIssuedInvoices);
   }
-
-  if (!state.transactions || state.transactions.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 24px; color: #4e5b6e;">NO HAY TRANSACCIONES REGISTRADAS</td></tr>';
+  const rows = state.transactions || [];
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 24px; color: #93a4b8;">Todavía no hay cobros. Conecta una cuenta o anota uno.</td></tr>';
     return;
   }
-
-  state.transactions.forEach((tx, index) => {
+  const labels = { stripe: 'Stripe', paypal: 'PayPal', invoice_issued: 'Factura', manual: 'Manual' };
+  rows.forEach((tx, index) => {
     const tr = document.createElement('tr');
-
-    const sourceClassMap = {
-      stripe: 'source-stripe',
-      paypal: 'source-paypal',
-      invoice_issued: 'source-invoice',
-      manual: 'source-manual'
-    };
-
-    const sourceLabelMap = {
-      stripe: 'STRIPE',
-      paypal: 'PAYPAL',
-      invoice_issued: 'FACTURA',
-      manual: 'MANUAL'
-    };
-
-    const statusBadge = tx.isConfirmed
-      ? '<span class="status-tag confirmed">CONFIRMADO</span>'
-      : '<span class="status-tag pending">PENDIENTE</span>';
-
-    const duplicateWarn = tx.potentialDuplicate
-      ? '<span class="duplicate-flag">⚠️ POSIBLE DUPLICADO</span>'
-      : '';
-
-    const dateFormatted = new Date(tx.timestamp).toLocaleString('es-ES', {
-      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-    });
-
+    const when = tx.timestamp
+      ? new Date(tx.timestamp).toLocaleString('es-ES', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : tx.date;
+    const dup = tx.potentialDuplicate ? ' · posible duplicado' : '';
+    const sim = tx.simulated ? ' · simulado' : '';
     tr.innerHTML = `
-      <td>${dateFormatted}</td>
-      <td><span class="source-badge ${sourceClassMap[tx.source] || 'source-manual'}">${sourceLabelMap[tx.source] || tx.source}</span></td>
-      <td>${escapeHtml(tx.description)} ${duplicateWarn}</td>
-      <td><strong>${BillingEngine.formatCurrency(tx.amount, tx.currency || 'EUR')}</strong></td>
-      <td>${statusBadge}</td>
-      <td>
-        <button class="btn-del-icon btn-delete-tx" data-index="${index}" title="Eliminar registro">✕</button>
-      </td>
+      <td>${escapeHtml(when)}</td>
+      <td>${escapeHtml(labels[tx.source] || tx.source || '')}</td>
+      <td>${escapeHtml(tx.description || '')}${escapeHtml(dup)}${escapeHtml(sim)}</td>
+      <td><strong>${BillingEngine.formatCurrency(tx.amount, tx.currency || progress.currency)}</strong></td>
+      <td>${tx.isConfirmed ? 'Cobrado' : 'Pendiente'}</td>
+      <td><button class="btn-del-icon btn-delete-tx" data-index="${index}" type="button" aria-label="Eliminar cobro">✕</button></td>
     `;
     tbody.appendChild(tr);
   });
-
-  document.querySelectorAll('.btn-delete-tx').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      const idx = Number(e.currentTarget.getAttribute('data-index'));
-      appState.transactions.splice(idx, 1);
+  tbody.querySelectorAll('.btn-delete-tx').forEach((button) => {
+    button.addEventListener('click', async () => {
+      appState.transactions.splice(Number(button.getAttribute('data-index')), 1);
       await StorageService.setState(appState);
       await refreshDashboard();
     });
@@ -266,39 +280,46 @@ function renderTransactions(state, p) {
 function renderSites(state) {
   const container = document.getElementById('sitesPresetsList');
   container.innerHTML = '';
-
+  const hour = document.getElementById('shieldStartHour');
+  if (hour) hour.value = String((state.shield && state.shield.startHour) || 0);
   (state.blockedSites || []).forEach((site, index) => {
     const item = document.createElement('div');
     item.className = 'vector-item';
     item.innerHTML = `
       <div class="vector-info">
-        <strong>${escapeHtml(site.domain.toUpperCase())}</strong>
-        <span>${escapeHtml(site.category || 'PERSONALIZADO')}</span>
+        <strong>${escapeHtml(site.domain)}</strong>
+        <span>${escapeHtml(site.category || 'Personalizado')}</span>
       </div>
       <div style="display:flex; align-items:center; gap: 8px;">
         <label class="hud-switch-row">
-          <input type="checkbox" class="site-toggle" data-index="${index}" ${site.enabled ? 'checked' : ''}>
+          <input type="checkbox" class="site-toggle" data-index="${index}" ${site.enabled ? 'checked' : ''} aria-label="Bloquear ${escapeHtml(site.domain)}">
           <span class="hud-slider"></span>
         </label>
-        ${site.category === 'Personalizado' ? `<button class="btn-del-icon btn-del-domain" data-index="${index}">✕</button>` : ''}
+        ${site.category === 'Personalizado' ? `<button class="btn-del-icon btn-del-domain" data-index="${index}" type="button" aria-label="Quitar sitio">✕</button>` : ''}
       </div>
     `;
     container.appendChild(item);
   });
-
-  document.querySelectorAll('.site-toggle').forEach(t => {
-    t.addEventListener('change', async (e) => {
-      const idx = Number(e.target.getAttribute('data-index'));
-      appState.blockedSites[idx].enabled = e.target.checked;
+  container.querySelectorAll('.site-toggle').forEach((toggle) => {
+    toggle.addEventListener('change', async (event) => {
+      const index = Number(event.target.getAttribute('data-index'));
+      const site = appState.blockedSites[index];
+      if (event.target.checked) {
+        const allowed = await ensureSitePermission(site.domain);
+        if (!allowed) {
+          event.target.checked = false;
+          window.alert(`Chrome no ha dado permiso para bloquear ${site.domain}.`);
+          return;
+        }
+      }
+      site.enabled = event.target.checked;
       await StorageService.setState(appState);
       await refreshDashboard();
     });
   });
-
-  document.querySelectorAll('.btn-del-domain').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      const idx = Number(e.currentTarget.getAttribute('data-index'));
-      appState.blockedSites.splice(idx, 1);
+  container.querySelectorAll('.btn-del-domain').forEach((button) => {
+    button.addEventListener('click', async () => {
+      appState.blockedSites.splice(Number(button.getAttribute('data-index')), 1);
       await StorageService.setState(appState);
       await refreshDashboard();
     });
@@ -307,576 +328,566 @@ function renderSites(state) {
 
 function renderEmergencyHistory(state) {
   const tbody = document.getElementById('emergencyTableBody');
-  tbody.innerHTML = '';
-
   const history = (state.emergencyExit && state.emergencyExit.history) || [];
-  if (history.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding: 20px; color:#4e5b6e;">NO SE HAN EJECUTADO ANULACIONES DE EMERGENCIA</td></tr>';
+  if (!history.length) {
+    tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding: 20px; color:#93a4b8;">Todavía no has usado la pausa.</td></tr>';
     return;
   }
-
-  history.forEach(item => {
+  tbody.innerHTML = '';
+  history.forEach((item) => {
     const tr = document.createElement('tr');
-    const dateStr = new Date(item.timestamp).toLocaleString('es-ES', {
-      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-    });
+    const when = new Date(item.timestamp).toLocaleString('es-ES', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    tr.innerHTML = `<td>${escapeHtml(when)}</td><td>${item.durationMinutes} min</td><td>${escapeHtml(item.reason || '')}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderMonetization(state, progress) {
+  const mon = state.monetization || {};
+  const linkInput = document.getElementById('merchantPaymentLinkInput');
+  if (linkInput && document.activeElement !== linkInput) linkInput.value = mon.merchantPaymentLink || '';
+  const modeSelect = document.getElementById('monetizationModeSelect');
+  if (modeSelect) modeSelect.value = mon.activeMode || 'success_fee';
+  const cycleSelect = document.getElementById('monetizationCycleSelect');
+  const cycle = mon.billingCycle || 'daily';
+  if (cycleSelect) cycleSelect.value = cycle;
+  const dates = MonetizationService.getCycleDates(cycle);
+  const cycleDisplay = document.getElementById('cycleDatesDisplay');
+  if (cycleDisplay) cycleDisplay.value = `${dates.startDate} → ${dates.endDate}`;
+  const cycleRev = MonetizationService.calculateCycleRevenue(state.transactions || [], cycle);
+  const cycleFee = MonetizationService.calculateSuccessFee(cycleRev, mon.feePercentage || 3);
+  const revEl = document.getElementById('monetizationCycleRev');
+  const feeEl = document.getElementById('monetizationCycleFee');
+  if (revEl) revEl.textContent = money(cycleRev, progress);
+  if (feeEl) feeEl.textContent = money(cycleFee, progress);
+  const showFee = mon.activeMode !== 'proactive_penalty';
+  const showPenalty = mon.activeMode !== 'success_fee';
+  const cardSuccess = document.getElementById('cardSuccessFee');
+  const cardPenalty = document.getElementById('cardPenalty');
+  if (cardSuccess) cardSuccess.style.display = showFee ? 'block' : 'none';
+  if (cardPenalty) cardPenalty.style.display = showPenalty ? 'block' : 'none';
+  const penaltyToggle = document.getElementById('penaltyToggle');
+  const penaltyDetails = document.getElementById('penaltyDetails');
+  if (penaltyToggle) penaltyToggle.checked = !!mon.penaltyEnabled;
+  if (penaltyDetails) penaltyDetails.classList.toggle('hidden', !(penaltyToggle && penaltyToggle.checked));
+  const preset = document.getElementById('penaltyPresetSelect');
+  const customField = document.getElementById('penaltyCustomField');
+  const customInput = document.getElementById('penaltyAmountInput');
+  const amount = Number(mon.penaltyAmount) || 9.99;
+  if (preset) {
+    const known = ['9.99', '49.99', '15'];
+    if (known.includes(String(amount))) {
+      preset.value = String(amount);
+      if (customField) customField.style.display = 'none';
+    } else {
+      preset.value = 'custom';
+      if (customField) customField.style.display = 'block';
+    }
+  }
+  if (customInput && document.activeElement !== customInput) customInput.value = amount;
+  const missed = document.getElementById('missedDaysCount');
+  if (missed) missed.textContent = String((mon.missedDaysLedger || []).length);
+  const pendingEl = document.getElementById('pendingSettlementAmount');
+  const pending = (Number(mon.pendingSettlement) || 0) + (showFee ? cycleFee : 0);
+  if (pendingEl) pendingEl.textContent = money(pending, progress);
+  const pay = document.getElementById('btnOpenStripeCheckout');
+  if (pay) {
+    pay.disabled = !mon.merchantPaymentLink;
+    pay.title = mon.merchantPaymentLink ? 'Abre el Payment Link guardado en este navegador' : 'Primero guarda un Payment Link';
+  }
+  const tbody = document.getElementById('settlementTableBody');
+  const history = mon.settlementHistory || [];
+  if (!history.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 20px; color:#93a4b8;">No hay pagos registrados.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = '';
+  history.forEach((item) => {
+    const tr = document.createElement('tr');
+    const when = new Date(item.timestamp).toLocaleString('es-ES', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     tr.innerHTML = `
-      <td>${dateStr}</td>
-      <td><strong>${item.durationMinutes} MIN</strong></td>
-      <td>${escapeHtml(item.reason || 'DIRECT OVERRIDE')}</td>
+      <td>${escapeHtml(when)}</td>
+      <td>${escapeHtml(item.type || '')}</td>
+      <td>${escapeHtml(item.cycle || '')}</td>
+      <td>${BillingEngine.formatCurrency(item.amount, item.currency || 'EUR')}</td>
+      <td>${escapeHtml(item.stripeReference || '')}</td>
+      <td>Anotado</td>
     `;
     tbody.appendChild(tr);
   });
 }
 
-function renderMonetization(state, p) {
-  const mon = state.monetization || {};
-
-  // Merchant Details
-  const pkDisplay = document.getElementById('stripeMerchantPkDisplay');
-  if (pkDisplay && mon.merchantStripePublishableKey) {
-    pkDisplay.textContent = mon.merchantStripePublishableKey;
-  }
-  const linkAnchor = document.getElementById('merchantLinkAnchor');
-  if (linkAnchor && mon.merchantPaymentLink) {
-    linkAnchor.href = mon.merchantPaymentLink;
-    linkAnchor.textContent = mon.merchantPaymentLink.replace(/^https?:\/\//, '');
-  }
-
-  // Modality & Cycle
-  const modeSelect = document.getElementById('monetizationModeSelect');
-  if (modeSelect) modeSelect.value = mon.activeMode || 'hybrid';
-
-  const cycleSelect = document.getElementById('monetizationCycleSelect');
-  const currentCycle = mon.billingCycle || 'daily';
-  if (cycleSelect) cycleSelect.value = currentCycle;
-
-  // Compute Cycle Dates
-  if (typeof MonetizationService !== 'undefined') {
-    const cycleDates = MonetizationService.getCycleDates(currentCycle);
-    const cycleDisplay = document.getElementById('cycleDatesDisplay');
-    if (cycleDisplay) {
-      cycleDisplay.value = `${cycleDates.startDate} ➔ ${cycleDates.endDate} (${currentCycle.toUpperCase()})`;
-    }
-
-    // Modality A: 3% Success Fee
-    const cycleRev = MonetizationService.calculateCycleRevenue(state.transactions || [], currentCycle);
-    const cycleFee = MonetizationService.calculateSuccessFee(cycleRev, mon.feePercentage || 3.0);
-    const cycleRevEl = document.getElementById('monetizationCycleRev');
-    const cycleFeeEl = document.getElementById('monetizationCycleFee');
-    if (cycleRevEl) cycleRevEl.textContent = BillingEngine.formatCurrency(cycleRev, p.currency, p.symbol);
-    if (cycleFeeEl) cycleFeeEl.textContent = BillingEngine.formatCurrency(cycleFee, p.currency, p.symbol);
-
-    // Modality Visibility
-    const cardSuccess = document.getElementById('cardSuccessFee');
-    const cardPenalty = document.getElementById('cardPenalty');
-    if (cardSuccess) cardSuccess.style.display = mon.activeMode === 'proactive_penalty' ? 'none' : 'block';
-    if (cardPenalty) cardPenalty.style.display = mon.activeMode === 'success_fee' ? 'none' : 'block';
-
-    // Modality B: Penalty Details
-    const penaltyToggle = document.getElementById('penaltyToggle');
-    const penaltyDetails = document.getElementById('penaltyDetails');
-    const presetSelect = document.getElementById('penaltyPresetSelect');
-    const customField = document.getElementById('penaltyCustomField');
-    const customInput = document.getElementById('penaltyAmountInput');
-    const missedCountEl = document.getElementById('missedDaysCount');
-
-    if (penaltyToggle) penaltyToggle.checked = !!mon.penaltyEnabled;
-    if (penaltyDetails) {
-      if (penaltyToggle && penaltyToggle.checked) {
-        penaltyDetails.classList.remove('hidden');
-      } else {
-        penaltyDetails.classList.add('hidden');
-      }
-    }
-
-    const currentPenalty = Number(mon.penaltyAmount) || 15;
-    if (presetSelect) {
-      if ([15, 30, 50].includes(currentPenalty)) {
-        presetSelect.value = String(currentPenalty);
-        if (customField) customField.style.display = 'none';
-      } else {
-        presetSelect.value = 'custom';
-        if (customField) customField.style.display = 'block';
-      }
-    }
-    if (customInput) customInput.value = currentPenalty;
-    if (missedCountEl) {
-      missedCountEl.textContent = Array.isArray(mon.missedDaysLedger) ? mon.missedDaysLedger.length : 0;
-    }
-
-    // Total Pending Settlement
-    const pendingAmountEl = document.getElementById('pendingSettlementAmount');
-    const basePending = Number(mon.pendingSettlement) || 0;
-    const includeSuccessFee = mon.activeMode !== 'proactive_penalty';
-    const totalPending = basePending + (includeSuccessFee ? cycleFee : 0);
-    if (pendingAmountEl) {
-      pendingAmountEl.textContent = BillingEngine.formatCurrency(totalPending, p.currency, p.symbol);
-    }
-  }
-
-  // Settlement Ledger Table
-  const tbody = document.getElementById('settlementTableBody');
-  if (tbody) {
-    tbody.innerHTML = '';
-    const history = mon.settlementHistory || [];
-    if (history.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 20px; color:#4e5b6e;">NO HAY PAGOS REGISTRADOS // BALANCE AL DÍA</td></tr>';
-      return;
-    }
-
-    history.forEach(item => {
-      const tr = document.createElement('tr');
-      const dateStr = new Date(item.timestamp).toLocaleString('es-ES', {
-        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-      });
-      tr.innerHTML = `
-        <td>${dateStr}</td>
-        <td><span class="source-badge source-stripe">${escapeHtml((item.type || 'SUCCESS_FEE').toUpperCase())}</span></td>
-        <td>${escapeHtml((item.cycle || 'DAILY').toUpperCase())}</td>
-        <td><strong>${BillingEngine.formatCurrency(item.amount, item.currency || 'EUR')}</strong></td>
-        <td style="font-family: var(--font-mono); font-size: 11px; color: var(--cyan);">${escapeHtml(item.stripeReference || 'STRIPE CHECKOUT')}</td>
-        <td><span class="status-tag confirmed">LIQUIDADO</span></td>
-      `;
-      tbody.appendChild(tr);
-    });
-  }
+async function connectStripeAccount(label, apiKey) {
+  const probe = await PaymentService.probeStripeAccount(apiKey, appState);
+  if (!probe.success) return probe;
+  if (!appState.paymentProviders.stripeAccounts) appState.paymentProviders.stripeAccounts = [];
+  const id = `acc_${Date.now().toString(36)}`;
+  appState.paymentProviders.stripeAccounts.push({
+    id,
+    label: (label || 'Stripe').trim().slice(0, 40) || 'Stripe',
+    apiKey: apiKey.trim(),
+    enabled: true,
+    lastSync: new Date().toISOString(),
+    lastError: null,
+    lastTodayAmount: probe.todayTotal,
+    mode: probe.mode
+  });
+  await PaymentService.syncAllAccounts(appState);
+  await StorageService.setState(appState);
+  return probe;
 }
 
 function setupPaymentEventListeners() {
-  // Stripe inputs
-  const stripeToggle = document.getElementById('stripeEnabledToggle');
-  const stripeKeyInput = document.getElementById('stripeApiKeyInput');
-  const btnTestStripe = document.getElementById('btnTestStripe');
-
-  stripeToggle.addEventListener('change', async (e) => {
-    if (!appState.paymentProviders) appState.paymentProviders = {};
-    if (!appState.paymentProviders.stripe) appState.paymentProviders.stripe = {};
-    appState.paymentProviders.stripe.enabled = e.target.checked;
-    await StorageService.setState(appState);
-    renderGateways(appState);
-  });
-
-  stripeKeyInput.addEventListener('change', async (e) => {
-    if (!appState.paymentProviders) appState.paymentProviders = {};
-    if (!appState.paymentProviders.stripe) appState.paymentProviders.stripe = {};
-    appState.paymentProviders.stripe.apiKey = e.target.value.trim();
-    await StorageService.setState(appState);
-    renderGateways(appState);
-  });
-
-  btnTestStripe.addEventListener('click', async () => {
-    const key = stripeKeyInput.value.trim();
-    if (!key) {
-      alert('Introduce una API Key de Stripe antes de probar.');
+  document.getElementById('addStripeAccountForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const key = document.getElementById('stripeAccountKey').value.trim();
+    const label = document.getElementById('stripeAccountLabel').value;
+    setFeedback('stripeConnectFeedback', 'Comprobando…', '');
+    const probe = await connectStripeAccount(label, key);
+    if (!probe.success) {
+      setFeedback('stripeConnectFeedback', probe.error, 'err');
       return;
     }
-    btnTestStripe.textContent = 'VERIFICANDO...';
-    const res = await PaymentService.testStripeConnection(key);
-    btnTestStripe.textContent = 'PROBAR CONEXIÓN';
-    if (res.success) {
-      alert(`✓ Conexión con Stripe exitosa. Modo: ${res.livemode ? 'PRODUCCIÓN (LIVE)' : 'PRUEBAS (TEST)'}.`);
-      appState.paymentProviders.stripe.apiKey = key;
-      appState.paymentProviders.stripe.enabled = true;
+    document.getElementById('stripeAccountKey').value = '';
+    document.getElementById('stripeAccountLabel').value = '';
+    const simulated = probe.mock ? ' Datos simulados: no se ha llamado a Stripe.' : '';
+    const warning = probe.warning ? ` ${probe.warning}` : '';
+    setFeedback('stripeConnectFeedback', `Conectada. Hoy en esta cuenta: ${BillingEngine.formatCurrency(probe.todayTotal, appState.dailyGoal.currency)}.${simulated}${warning}`, probe.mock || probe.warning ? 'warn' : 'ok');
+    await refreshDashboard();
+  });
+
+  document.getElementById('btnTestPaypal').addEventListener('click', async () => {
+    const id = document.getElementById('paypalClientIdInput').value.trim();
+    const typedSecret = document.getElementById('paypalClientSecretInput').value.trim();
+    const secret = typedSecret || (appState.paymentProviders.paypal && appState.paymentProviders.paypal.clientSecret) || '';
+    const sandbox = document.getElementById('paypalSandboxToggle').checked;
+    if (!id || !secret) {
+      setFeedback('paypalConnectFeedback', 'Escribe el Client ID y el Client Secret.', 'err');
+      return;
+    }
+    setFeedback('paypalConnectFeedback', 'Comprobando…', '');
+    const test = await PaymentService.testPayPalConnection(id, secret, sandbox);
+    if (!test.success) {
+      setFeedback('paypalConnectFeedback', test.error, 'err');
+      return;
+    }
+    appState.paymentProviders.paypal.clientId = id;
+    appState.paymentProviders.paypal.clientSecret = secret;
+    appState.paymentProviders.paypal.isSandbox = sandbox;
+    appState.paymentProviders.paypal.enabled = true;
+    const revenue = await PaymentService.fetchPayPalDailyRevenue(id, secret, sandbox, appState.dailyGoal.date, appState.dailyGoal.currency);
+    if (!revenue.success) {
+      appState.paymentProviders.paypal.lastError = revenue.error;
       await StorageService.setState(appState);
-      renderGateways(appState);
-    } else {
-      alert(`✕ Error al conectar con Stripe: ${res.error}`);
-    }
-  });
-
-  // PayPal inputs
-  const paypalToggle = document.getElementById('paypalEnabledToggle');
-  const paypalClientId = document.getElementById('paypalClientIdInput');
-  const paypalSecret = document.getElementById('paypalClientSecretInput');
-  const paypalSandbox = document.getElementById('paypalSandboxToggle');
-  const btnTestPaypal = document.getElementById('btnTestPaypal');
-
-  const savePayPal = async () => {
-    if (!appState.paymentProviders) appState.paymentProviders = {};
-    if (!appState.paymentProviders.paypal) appState.paymentProviders.paypal = {};
-    appState.paymentProviders.paypal.enabled = paypalToggle.checked;
-    appState.paymentProviders.paypal.clientId = paypalClientId.value.trim();
-    appState.paymentProviders.paypal.clientSecret = paypalSecret.value.trim();
-    appState.paymentProviders.paypal.isSandbox = paypalSandbox.checked;
-    await StorageService.setState(appState);
-    renderGateways(appState);
-  };
-
-  paypalToggle.addEventListener('change', savePayPal);
-  paypalClientId.addEventListener('change', savePayPal);
-  paypalSecret.addEventListener('change', savePayPal);
-  paypalSandbox.addEventListener('change', savePayPal);
-
-  btnTestPaypal.addEventListener('click', async () => {
-    const cid = paypalClientId.value.trim();
-    const sec = paypalSecret.value.trim();
-    const isSb = paypalSandbox.checked;
-    if (!cid || !sec) {
-      alert('Introduce Client ID y Client Secret de PayPal antes de probar.');
+      setFeedback('paypalConnectFeedback', `La conexión responde, pero no se han podido leer los cobros: ${revenue.error}`, 'err');
+      await refreshDashboard();
       return;
     }
-    btnTestPaypal.textContent = 'VERIFICANDO...';
-    const res = await PaymentService.testPayPalConnection(cid, sec, isSb);
-    btnTestPaypal.textContent = 'PROBAR CONEXIÓN';
-    if (res.success) {
-      alert(`✓ Conexión con PayPal exitosa en modo ${res.mode}.`);
-      paypalToggle.checked = true;
-      await savePayPal();
-    } else {
-      alert(`✕ Error al conectar con PayPal: ${res.error}`);
-    }
+    await PaymentService.syncAllAccounts(appState);
+    await StorageService.setState(appState);
+    const simulated = test.mock ? ' Datos simulados: no se ha llamado a PayPal.' : '';
+    const warning = test.warning ? ` ${test.warning}` : '';
+    setFeedback('paypalConnectFeedback', `Conectado. Hoy: ${BillingEngine.formatCurrency(revenue.todayTotal, appState.dailyGoal.currency)}.${simulated}${warning}`, test.mock || test.warning ? 'warn' : 'ok');
+    await refreshDashboard();
   });
 
-  // Master Sync Buttons
-  const runMasterSync = async (btn) => {
-    const originalText = btn.textContent;
-    btn.textContent = 'SINCRONIZANDO...';
+  document.getElementById('btnDisconnectPaypal').addEventListener('click', async () => {
+    PaymentService.disconnectPayPal(appState);
+    await StorageService.setState(appState);
+    setFeedback('paypalConnectFeedback', 'PayPal desconectado. Sus cobros de hoy ya no cuentan.', 'ok');
+    await refreshDashboard();
+  });
+
+  document.getElementById('paypalSandboxToggle').addEventListener('change', async (event) => {
+    if (!appState.paymentProviders.paypal) return;
+    appState.paymentProviders.paypal.isSandbox = event.target.checked;
+    await StorageService.setState(appState);
+  });
+
+  const sync = async (button) => {
+    const original = button.textContent;
+    button.textContent = 'Leyendo…';
     try {
-      const syncRes = await PaymentService.syncAllAccounts(appState);
+      const result = await PaymentService.syncAllAccounts(appState);
       await StorageService.setState(appState);
       await refreshDashboard();
-      btn.textContent = originalText;
-      alert(`✓ Sincronización completada:\n${syncRes.log.join('\n')}\nNuevas transacciones agregadas: ${syncRes.addedCount}`);
+      window.alert(result.log.join('\n'));
     } catch (err) {
-      btn.textContent = originalText;
-      alert(`Error durante la sincronización: ${err.message}`);
+      window.alert('No se ha podido leer las cuentas.');
     }
+    button.textContent = original;
   };
+  document.getElementById('btnSyncAllGateways').addEventListener('click', (event) => sync(event.currentTarget));
+  document.getElementById('btnTopSyncPayments').addEventListener('click', (event) => sync(event.currentTarget));
+}
 
-  document.getElementById('btnSyncAllGateways').addEventListener('click', (e) => runMasterSync(e.target));
-  document.getElementById('btnTopSyncPayments').addEventListener('click', (e) => runMasterSync(e.target));
+function originsFor(domain) {
+  return [`*://${domain}/*`, `*://*.${domain}/*`];
+}
+
+async function ensureSitePermission(domain) {
+  const clean = sanitizeDomain(domain);
+  if (!clean || typeof chrome === 'undefined' || !chrome.permissions) return true;
+  const origins = originsFor(clean);
+  try {
+    if (await chrome.permissions.contains({ origins })) return true;
+    return await chrome.permissions.request({ origins });
+  } catch (err) {
+    return false;
+  }
+}
+
+async function ensureSitesPermission(domains) {
+  if (typeof chrome === 'undefined' || !chrome.permissions) return true;
+  const origins = domains.map(sanitizeDomain).filter(Boolean).flatMap(originsFor);
+  if (!origins.length) return true;
+  try {
+    if (await chrome.permissions.contains({ origins })) return true;
+    return await chrome.permissions.request({ origins });
+  } catch (err) {
+    return false;
+  }
 }
 
 function setupEventListeners() {
-  // Goal setting
-  document.getElementById('goalSettingForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  document.getElementById('goalSettingForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
     const target = Number(document.getElementById('targetAmountInput').value);
+    if (!Number.isFinite(target) || target <= 0) return;
     const currency = document.getElementById('currencySelect').value;
-    const symbolMap = { EUR: '€', USD: '$', GBP: '£' };
-
     appState.dailyGoal.targetAmount = target;
     appState.dailyGoal.currency = currency;
-    appState.dailyGoal.symbol = symbolMap[currency] || '€';
-
+    appState.dailyGoal.symbol = BillingEngine.symbolFor(currency);
     await StorageService.setState(appState);
     await refreshDashboard();
   });
 
-  // Simulator Buttons
-  document.getElementById('btnSimStripe').addEventListener('click', async () => {
-    await simulateAndAdd('stripe', 85.00);
-  });
-  document.getElementById('btnSimPaypal').addEventListener('click', async () => {
-    await simulateAndAdd('paypal', 50.00);
-  });
-  document.getElementById('btnSimInvoice').addEventListener('click', async () => {
-    await simulateAndAdd('invoice_issued', 150.00);
-  });
+  document.getElementById('btnSimStripe').addEventListener('click', () => simulateAndAdd('stripe', 85));
+  document.getElementById('btnSimPaypal').addEventListener('click', () => simulateAndAdd('paypal', 50));
+  document.getElementById('btnSimInvoice').addEventListener('click', () => simulateAndAdd('invoice_issued', 150));
 
-  // Add Manual Transaction
-  document.getElementById('addTxForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const type = document.getElementById('txType').value;
-    const amount = Number(document.getElementById('txAmount').value);
-    const desc = document.getElementById('txDescription').value.trim();
-
-    const isConfirmed = type !== 'invoice_issued';
-    const newTx = {
-      id: 'tx_man_' + Math.random().toString(36).substring(2, 9),
-      timestamp: new Date().toISOString(),
-      date: appState.dailyGoal.date,
-      source: type,
-      amount,
-      currency: appState.dailyGoal.currency,
-      description: desc,
-      isConfirmed,
-      potentialDuplicate: false
-    };
-
-    newTx.potentialDuplicate = BillingEngine.detectDuplicates(newTx, appState.transactions);
-    appState.transactions.unshift(newTx);
+  document.getElementById('includeIssuedToggle').addEventListener('change', async (event) => {
+    if (!appState.settings) appState.settings = {};
+    appState.settings.includeIssuedInvoices = event.target.checked;
     await StorageService.setState(appState);
+    await refreshDashboard();
+  });
 
+  document.getElementById('addTxForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const created = BillingEngine.createManualTransaction({
+      amount: document.getElementById('txAmount').value,
+      source: document.getElementById('txType').value,
+      description: document.getElementById('txDescription').value,
+      currency: appState.dailyGoal.currency,
+      date: appState.dailyGoal.date
+    });
+    if (!created.ok) {
+      window.alert(created.error);
+      return;
+    }
+    created.transaction.potentialDuplicate = BillingEngine.detectDuplicates(created.transaction, appState.transactions);
+    appState.transactions.unshift(created.transaction);
+    await StorageService.setState(appState);
     document.getElementById('txAmount').value = '';
     document.getElementById('txDescription').value = '';
     await refreshDashboard();
   });
 
-  // Clear all
   document.getElementById('btnClearAllTxs').addEventListener('click', async () => {
-    if (confirm('¿Vaciar el historial de transacciones registradas?')) {
-      appState.transactions = [];
+    if (!window.confirm('¿Borrar todos los cobros guardados en este navegador?')) return;
+    appState.transactions = [];
+    await StorageService.setState(appState);
+    await refreshDashboard();
+  });
+
+  document.getElementById('addCustomDomainForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const domain = sanitizeDomain(document.getElementById('customDomainInput').value);
+    if (!domain) {
+      window.alert('Escribe un dominio como ejemplo.com, sin https ni rutas.');
+      return;
+    }
+    if (!appState.blockedSites.some((site) => site.domain === domain)) {
+      const allowed = await ensureSitePermission(domain);
+      if (!allowed) {
+        window.alert(`Sin permiso de Chrome no se puede bloquear ${domain}.`);
+        return;
+      }
+      appState.blockedSites.push({ domain, enabled: true, category: 'Personalizado' });
       await StorageService.setState(appState);
+      document.getElementById('customDomainInput').value = '';
       await refreshDashboard();
     }
   });
 
-  // Add Custom Domain
-  document.getElementById('addCustomDomainForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    let domain = document.getElementById('customDomainInput').value.trim();
-    domain = domain.replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
-
-    if (domain) {
-      if (!appState.blockedSites) appState.blockedSites = [];
-      if (!appState.blockedSites.some(s => s.domain === domain)) {
-        appState.blockedSites.push({
-          domain,
-          enabled: true,
-          category: 'Personalizado'
-        });
-        await StorageService.setState(appState);
-        document.getElementById('customDomainInput').value = '';
-        await refreshDashboard();
-      }
-    }
+  document.getElementById('shieldStartHour').addEventListener('change', async (event) => {
+    if (!appState.shield) appState.shield = { startHour: 8, endHour: 24 };
+    appState.shield.startHour = Number(event.target.value);
+    await StorageService.setState(appState);
+    await refreshDashboard();
   });
 
-  // Trigger Emergency Exit
   document.getElementById('btnTabTriggerEmergency').addEventListener('click', async () => {
-    const duration = Number(document.getElementById('tabEmergencyMinutes').value) || 10;
-    const reason = document.getElementById('tabEmergencyReason').value.trim() || 'Atención cliente urgente';
-
-    appState.emergencyExit.isActive = true;
-    appState.emergencyExit.durationMinutes = duration;
-    appState.emergencyExit.expiresAt = Date.now() + (duration * 60 * 1000);
-    appState.emergencyExit.reason = reason;
-    appState.emergencyExit.history.unshift({
-      timestamp: new Date().toISOString(),
-      durationMinutes: duration,
-      reason
+    const result = activateEmergency(appState, {
+      minutes: document.getElementById('tabEmergencyMinutes').value,
+      reason: document.getElementById('tabEmergencyReason').value
     });
-
+    if (!result.ok) {
+      window.alert(result.error);
+      return;
+    }
+    appState = result.state;
     await StorageService.setState(appState);
     document.getElementById('tabEmergencyReason').value = '';
     await refreshDashboard();
   });
 
-  // Monetization Controls
   const modeSelect = document.getElementById('monetizationModeSelect');
   if (modeSelect) {
-    modeSelect.addEventListener('change', async (e) => {
-      if (!appState.monetization) appState.monetization = {};
-      appState.monetization.activeMode = e.target.value;
+    modeSelect.addEventListener('change', async (event) => {
+      appState.monetization.activeMode = event.target.value;
       await StorageService.setState(appState);
       await refreshDashboard();
     });
   }
-
   const cycleSelect = document.getElementById('monetizationCycleSelect');
   if (cycleSelect) {
-    cycleSelect.addEventListener('change', async (e) => {
-      if (!appState.monetization) appState.monetization = {};
-      appState.monetization.billingCycle = e.target.value;
+    cycleSelect.addEventListener('change', async (event) => {
+      appState.monetization.billingCycle = event.target.value;
       await StorageService.setState(appState);
       await refreshDashboard();
     });
   }
-
-  // Penalty Toggle
   const penaltyToggle = document.getElementById('penaltyToggle');
   if (penaltyToggle) {
-    penaltyToggle.addEventListener('change', async (e) => {
-      if (!appState.monetization) appState.monetization = {};
-      appState.monetization.penaltyEnabled = e.target.checked;
-      appState.monetization.penaltyAccepted = e.target.checked;
-      if (e.target.checked && !appState.monetization.commitmentStartDate) {
+    penaltyToggle.addEventListener('change', async (event) => {
+      appState.monetization.penaltyEnabled = event.target.checked;
+      appState.monetization.penaltyAccepted = event.target.checked;
+      if (event.target.checked && !appState.monetization.commitmentStartDate) {
         appState.monetization.commitmentStartDate = new Date().toISOString();
       }
       await StorageService.setState(appState);
       await refreshDashboard();
     });
   }
-
   const presetSelect = document.getElementById('penaltyPresetSelect');
-  const customField = document.getElementById('penaltyCustomField');
-  const customInput = document.getElementById('penaltyAmountInput');
-
   if (presetSelect) {
-    presetSelect.addEventListener('change', async (e) => {
-      if (!appState.monetization) appState.monetization = {};
-      if (e.target.value === 'custom') {
-        if (customField) customField.style.display = 'block';
-      } else {
-        if (customField) customField.style.display = 'none';
-        appState.monetization.penaltyAmount = Number(e.target.value);
-        await StorageService.setState(appState);
-        await refreshDashboard();
+    presetSelect.addEventListener('change', async (event) => {
+      if (event.target.value === 'custom') {
+        document.getElementById('penaltyCustomField').style.display = 'block';
+        return;
       }
+      document.getElementById('penaltyCustomField').style.display = 'none';
+      appState.monetization.penaltyAmount = Number(event.target.value);
+      await StorageService.setState(appState);
+      await refreshDashboard();
     });
   }
-
+  const customInput = document.getElementById('penaltyAmountInput');
   if (customInput) {
-    customInput.addEventListener('change', async (e) => {
-      if (!appState.monetization) appState.monetization = {};
-      appState.monetization.penaltyAmount = Number(e.target.value) || 15;
+    customInput.addEventListener('change', async (event) => {
+      appState.monetization.penaltyAmount = Number(event.target.value) || 9.99;
       await StorageService.setState(appState);
       await refreshDashboard();
     });
   }
 
-  // Open Stripe Checkout Payment Link
-  const btnStripePay = document.getElementById('btnOpenStripeCheckout');
-  if (btnStripePay) {
-    btnStripePay.addEventListener('click', () => {
-      const mon = appState.monetization || {};
-      const baseUrl = mon.merchantPaymentLink || 'https://buy.stripe.com/6oUcN50Xyfty6s83OVb3q05';
-      const checkoutUrl = typeof MonetizationService !== 'undefined'
-        ? MonetizationService.buildCheckoutUrl(baseUrl, { clientReferenceId: 'usr_' + Date.now() })
-        : baseUrl;
-      window.open(checkoutUrl, '_blank');
+  document.getElementById('merchantLinkForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const value = document.getElementById('merchantPaymentLinkInput').value.trim();
+    if (value && !value.startsWith('https://')) {
+      setFeedback('merchantLinkFeedback', 'El enlace tiene que empezar por https://', 'err');
+      return;
+    }
+    appState.monetization.merchantPaymentLink = value;
+    await StorageService.setState(appState);
+    setFeedback('merchantLinkFeedback', value ? 'Enlace guardado solo en este navegador.' : 'Enlace borrado.', 'ok');
+    await refreshDashboard();
+  });
+
+  document.getElementById('btnOpenStripeCheckout').addEventListener('click', () => {
+    const url = MonetizationService.buildCheckoutUrl(appState.monetization.merchantPaymentLink || '', {
+      clientReferenceId: `usr_${Date.now()}`
     });
-  }
+    if (!url) {
+      setFeedback('merchantLinkFeedback', 'No hay un Payment Link válido guardado.', 'err');
+      return;
+    }
+    window.open(url, '_blank', 'noopener');
+  });
 
-  // Record Manual Settlement / Stripe Confirmation
-  const settleForm = document.getElementById('recordSettlementForm');
-  if (settleForm) {
-    settleForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const amount = Number(document.getElementById('settleAmountInput').value) || 0;
-      const ref = document.getElementById('settleRefInput').value.trim() || 'Stripe Checkout';
-
-      if (typeof MonetizationService !== 'undefined') {
-        MonetizationService.applySettlement(appState, {
-          amount,
-          stripeReference: ref,
-          type: appState.monetization.activeMode === 'proactive_penalty' ? 'penalty' : 'success_fee',
-          cycle: appState.monetization.billingCycle || 'daily'
-        });
-      }
-
-      await StorageService.setState(appState);
-      document.getElementById('settleAmountInput').value = '';
-      document.getElementById('settleRefInput').value = '';
-      await refreshDashboard();
-      alert(`✓ Pago registrado exitosamente por importe de ${BillingEngine.formatCurrency(amount, appState.dailyGoal.currency)}.\nReferencia: ${ref}`);
+  document.getElementById('recordSettlementForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const amount = Number(document.getElementById('settleAmountInput').value);
+    const ref = document.getElementById('settleRefInput').value.trim();
+    if (!Number.isFinite(amount) || amount <= 0 || !ref) return;
+    MonetizationService.applySettlement(appState, {
+      amount,
+      stripeReference: ref,
+      type: appState.monetization.activeMode === 'proactive_penalty' ? 'penalty' : 'success_fee',
+      cycle: appState.monetization.billingCycle || 'daily'
     });
-  }
+    await StorageService.setState(appState);
+    document.getElementById('settleAmountInput').value = '';
+    document.getElementById('settleRefInput').value = '';
+    await refreshDashboard();
+  });
 
-  // Dashboard Reminder Event Listeners
-  const btnDashBilling = document.getElementById('btnDashSetupBilling');
-  if (btnDashBilling) {
-    btnDashBilling.addEventListener('click', () => {
-      // Switch to Tab 02
-      const tabBtn = document.querySelector('[data-tab="tab-billing"]');
-      if (tabBtn) tabBtn.click();
-    });
-  }
+  document.getElementById('btnDashSetupBilling').addEventListener('click', () => {
+    const tab = document.querySelector('[data-tab="tab-billing"]');
+    if (tab) tab.click();
+  });
+  document.getElementById('btnDashDismissBilling').addEventListener('click', async () => {
+    MonetizationService.dismissReminder(appState, 'billing', appProgress.today);
+    await StorageService.setState(appState);
+    await refreshDashboard();
+  });
+  document.getElementById('btnDashQuickDaily').addEventListener('click', async () => {
+    MonetizationService.setCommitment(appState, 'daily', 9.99);
+    await StorageService.setState(appState);
+    await refreshDashboard();
+  });
+  document.getElementById('btnDashQuickWeekly').addEventListener('click', async () => {
+    MonetizationService.setCommitment(appState, 'weekly', 49.99);
+    await StorageService.setState(appState);
+    await refreshDashboard();
+  });
+  document.getElementById('btnDashDismissPenalty').addEventListener('click', async () => {
+    MonetizationService.dismissReminder(appState, 'penalty', appProgress.today);
+    await StorageService.setState(appState);
+    await refreshDashboard();
+  });
 
-  const btnDashDismissBilling = document.getElementById('btnDashDismissBilling');
-  if (btnDashDismissBilling) {
-    btnDashDismissBilling.addEventListener('click', async () => {
-      if (typeof MonetizationService !== 'undefined') {
-        MonetizationService.dismissReminder(appState, 'billing', appProgress.today);
-        await StorageService.setState(appState);
-        await refreshDashboard();
-      }
-    });
-  }
-
-  const btnDashDaily = document.getElementById('btnDashQuickDaily');
-  if (btnDashDaily) {
-    btnDashDaily.addEventListener('click', async () => {
-      if (typeof MonetizationService !== 'undefined') {
-        MonetizationService.setCommitment(appState, 'daily', 9.99);
-        await StorageService.setState(appState);
-        await refreshDashboard();
-        alert('✓ Compromiso diario activado exitosamente (9.99 € por día incumplido).');
-      }
-    });
-  }
-
-  const btnDashWeekly = document.getElementById('btnDashQuickWeekly');
-  if (btnDashWeekly) {
-    btnDashWeekly.addEventListener('click', async () => {
-      if (typeof MonetizationService !== 'undefined') {
-        MonetizationService.setCommitment(appState, 'weekly', 49.99);
-        await StorageService.setState(appState);
-        await refreshDashboard();
-        alert('✓ Compromiso semanal activado exitosamente (49.99 € por semana incumplida).');
-      }
-    });
-  }
-
-  const btnDashDismissPenalty = document.getElementById('btnDashDismissPenalty');
-  if (btnDashDismissPenalty) {
-    btnDashDismissPenalty.addEventListener('click', async () => {
-      if (typeof MonetizationService !== 'undefined') {
-        MonetizationService.dismissReminder(appState, 'penalty', appProgress.today);
-        await StorageService.setState(appState);
-        await refreshDashboard();
-      }
-    });
-  }
-
-  // Onboarding Wizard Interactivity
-  let chosenGoal = 200;
-  let chosenPenalty = { cycle: 'daily', amount: 9.99 };
-
-  document.querySelectorAll('#onboardingGoalChips .btn-chip-goal').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      document.querySelectorAll('#onboardingGoalChips .btn-chip-goal').forEach(b => b.classList.remove('active'));
-      e.currentTarget.classList.add('active');
-      chosenGoal = Number(e.currentTarget.getAttribute('data-goal')) || 200;
+  document.querySelectorAll('#onboardingGoalChips .btn-chip-goal').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('#onboardingGoalChips .btn-chip-goal').forEach((item) => item.classList.remove('active'));
+      button.classList.add('active');
+      document.getElementById('onboardingGoalAmount').value = button.getAttribute('data-goal');
     });
   });
 
-  document.querySelectorAll('#onboardingPenaltyChips .btn-chip-penalty').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      document.querySelectorAll('#onboardingPenaltyChips .btn-chip-penalty').forEach(b => b.classList.remove('active'));
-      e.currentTarget.classList.add('active');
-      const cycle = e.currentTarget.getAttribute('data-cycle');
-      const amount = Number(e.currentTarget.getAttribute('data-amount')) || 0;
-      chosenPenalty = { cycle, amount };
-    });
+  document.getElementById('btnOnboardingBack').addEventListener('click', () => {
+    showOnboardingStep(Math.max(1, onboardingStep - 1));
   });
 
-  const btnFinishOnboard = document.getElementById('btnFinishOnboarding');
-  if (btnFinishOnboard) {
-    btnFinishOnboard.addEventListener('click', async () => {
-      // 1. Set daily goal
-      appState.dailyGoal.targetAmount = chosenGoal;
-
-      // 2. Set commitment
-      if (chosenPenalty.cycle === 'none') {
-        appState.monetization.penaltyEnabled = false;
-        appState.monetization.penaltyAccepted = false;
-      } else {
-        MonetizationService.setCommitment(appState, chosenPenalty.cycle, chosenPenalty.amount);
-      }
-
-      // 3. Set optional Stripe restricted key
-      const stripeInput = document.getElementById('onboardingStripeKey');
-      if (stripeInput && stripeInput.value.trim()) {
-        appState.paymentProviders.stripe.apiKey = stripeInput.value.trim();
-        appState.paymentProviders.stripe.enabled = true;
-      }
-
-      // 4. Mark onboarding completed
-      if (!appState.reminders) appState.reminders = {};
-      appState.reminders.onboardingCompleted = true;
-
+  document.getElementById('btnOnboardingNext').addEventListener('click', async () => {
+    if (onboardingStep === 2) {
+      const goal = Number(document.getElementById('onboardingGoalAmount').value);
+      if (!Number.isFinite(goal) || goal <= 0) return;
+      appState.dailyGoal.targetAmount = goal;
+      appState.dailyGoal.currency = 'EUR';
+      appState.dailyGoal.symbol = '€';
       await StorageService.setState(appState);
-      const modal = document.getElementById('onboardingModal');
-      if (modal) modal.classList.add('hidden');
-      await refreshDashboard();
+    }
+    if (onboardingStep === 3) {
+      const ready = await connectOnboardingAccounts();
+      if (!ready) return;
+    }
+    showOnboardingStep(onboardingStep + 1);
+  });
+
+  document.getElementById('btnOnboardingTestStripe').addEventListener('click', () => testOnboardingStripe());
+  document.getElementById('btnOnboardingTestPaypal').addEventListener('click', () => testOnboardingPaypal());
+
+  document.getElementById('btnFinishOnboarding').addEventListener('click', async () => {
+    const goal = Number(document.getElementById('onboardingGoalAmount').value);
+    if (Number.isFinite(goal) && goal > 0) appState.dailyGoal.targetAmount = goal;
+    document.querySelectorAll('.onboarding-site').forEach((box) => {
+      const index = Number(box.getAttribute('data-index'));
+      if (appState.blockedSites[index]) appState.blockedSites[index].enabled = box.checked;
     });
+    const domains = appState.blockedSites.filter((site) => site.enabled).map((site) => site.domain);
+    const allowed = await ensureSitesPermission(domains);
+    if (!allowed) {
+      window.alert('Sin permiso de Chrome el bloqueo no puede aplicarse. Puedes concederlo al activar cada sitio.');
+    }
+    if (!appState.reminders) appState.reminders = {};
+    appState.reminders.onboardingCompleted = true;
+    await StorageService.setState(appState);
+    document.getElementById('onboardingModal').classList.add('hidden');
+    await refreshDashboard();
+  });
+}
+
+async function testOnboardingStripe() {
+  const key = document.getElementById('onboardingStripeKey').value.trim();
+  if (!key) {
+    setFeedback('onboardingStripeFeedback', 'Pega una Restricted Key o deja el campo vacío para saltarlo.', 'warn');
+    return false;
   }
+  setFeedback('onboardingStripeFeedback', 'Comprobando…', '');
+  const probe = await connectStripeAccount(document.getElementById('onboardingStripeLabel').value, key);
+  if (!probe.success) {
+    setFeedback('onboardingStripeFeedback', probe.error, 'err');
+    return false;
+  }
+  document.getElementById('onboardingStripeKey').value = '';
+  const simulated = probe.mock ? ' Simulado, sin llamar a Stripe.' : '';
+  setFeedback('onboardingStripeFeedback', `Conectada. Hoy: ${BillingEngine.formatCurrency(probe.todayTotal, 'EUR')}.${simulated}`, probe.mock ? 'warn' : 'ok');
+  return true;
+}
+
+async function testOnboardingPaypal() {
+  const id = document.getElementById('onboardingPaypalId').value.trim();
+  const secret = document.getElementById('onboardingPaypalSecret').value.trim();
+  if (!id && !secret) {
+    setFeedback('onboardingPaypalFeedback', 'PayPal queda sin conectar.', 'ok');
+    return true;
+  }
+  if (!id || !secret) {
+    setFeedback('onboardingPaypalFeedback', 'Hacen falta el Client ID y el secreto, o deja los dos vacíos.', 'err');
+    return false;
+  }
+  setFeedback('onboardingPaypalFeedback', 'Comprobando…', '');
+  const test = await PaymentService.testPayPalConnection(id, secret, true);
+  if (!test.success) {
+    setFeedback('onboardingPaypalFeedback', test.error, 'err');
+    return false;
+  }
+  appState.paymentProviders.paypal.clientId = id;
+  appState.paymentProviders.paypal.clientSecret = secret;
+  appState.paymentProviders.paypal.isSandbox = true;
+  appState.paymentProviders.paypal.enabled = true;
+  await PaymentService.syncAllAccounts(appState);
+  await StorageService.setState(appState);
+  const simulated = test.mock ? ' Simulado, sin llamar a PayPal.' : '';
+  setFeedback('onboardingPaypalFeedback', `Conectado.${simulated}`, test.mock ? 'warn' : 'ok');
+  document.getElementById('onboardingPaypalSecret').value = '';
+  return true;
+}
+
+async function connectOnboardingAccounts() {
+  const stripeKey = document.getElementById('onboardingStripeKey').value.trim();
+  if (stripeKey) {
+    const ok = await testOnboardingStripe();
+    if (!ok) return false;
+  }
+  const paypalId = document.getElementById('onboardingPaypalId').value.trim();
+  const paypalSecret = document.getElementById('onboardingPaypalSecret').value.trim();
+  const saved = appState.paymentProviders && appState.paymentProviders.paypal;
+  if (paypalId && !paypalSecret && saved && saved.enabled && saved.clientId === paypalId && saved.clientSecret) {
+    return true;
+  }
+  if (paypalId || paypalSecret) {
+    const ok = await testOnboardingPaypal();
+    if (!ok) return false;
+  }
+  return true;
 }
 
 async function simulateAndAdd(type, amount) {
-  const newTx = BillingEngine.generateMockTransaction(type, amount);
-  newTx.potentialDuplicate = BillingEngine.detectDuplicates(newTx, appState.transactions);
-  appState.transactions.unshift(newTx);
+  const tx = BillingEngine.generateMockTransaction(type, amount);
+  tx.currency = appState.dailyGoal.currency;
+  tx.date = appState.dailyGoal.date;
+  tx.potentialDuplicate = BillingEngine.detectDuplicates(tx, appState.transactions);
+  appState.transactions.unshift(tx);
   await StorageService.setState(appState);
   await refreshDashboard();
 }
 
 function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
+  return String(str || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
